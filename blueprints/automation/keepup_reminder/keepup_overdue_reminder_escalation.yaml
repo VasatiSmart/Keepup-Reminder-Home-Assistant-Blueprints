@@ -1,0 +1,1237 @@
+# =============================================================================
+# KEEPUP REMINDER - OVERDUE ESCALATION BLUEPRINT
+# =============================================================================
+#
+# WHAT THIS BLUEPRINT DOES:
+# - Checks overdue reminders on a schedule and escalates them by age
+# - Re-sends reminders with stronger wording after X hours / days overdue
+# - Can route different urgency levels to different notification channels
+# - Can optionally drive a light for visual escalation
+# - Can include compact or detailed reminder lists in each notification
+#
+# ESCALATION IDEA:
+# - Gentle: just overdue
+# - Warning: overdue for a while
+# - Urgent: overdue long enough to deserve attention
+# - Critical: very stale overdue reminders
+#
+# CUSTOMIZATION HIGHLIGHTS:
+# - Pick any KeepUp overdue sensor (system, person, or tag)
+# - Set your own escalation thresholds in hours or days
+# - Override the notification device per level if desired
+# - Tune title prefixes, message content, ordering, and item limits
+# - Control sticky behavior, sounds, and light colors/flash
+#
+# =============================================================================
+
+blueprint:
+  name: "KeepUp: Escalate Overdue Reminders"
+  description: |
+    Resend overdue reminders with stronger urgency as they get older.
+    Use a KeepUp overdue sensor as the source, then choose your own escalation
+    thresholds, notification routes, and display options.
+  domain: automation
+  source_url: "https://github.com/vasatismart/Keepup-Reminder-Home-Assistant-Blueprints/blob/main/blueprints/automation/keepup_reminder/keepup_overdue_reminder_escalation.yaml"
+  homeassistant:
+    min_version: "2023.8.0"
+  input:
+    phone_notification_group:
+      name: "Phone Notification Group"
+      description: "Visual group for notifications on the phone. This is not a recipient group; recipients are selected with the device settings below."
+      default: "keepup"
+      selector:
+        text: {}
+    phone_notification_channel:
+      name: "Phone Notification Channel"
+      description: "Android notification-settings category for these alerts. Android lets you configure sound and other behavior per channel; iOS does not use Android channels."
+      default: "Reminder"
+      selector:
+        text: {}
+    overdue_sensor:
+      name: "Overdue Sensor"
+      description: "KeepUp sensor to monitor. The system sensor works for all reminders, and person/tag overdue sensors work too."
+      default: sensor.keepup_overdue_reminders
+      selector:
+        entity:
+          filter:
+            domain: sensor
+
+    check_every_minutes:
+      name: "Check Every X Minutes"
+      description: "How often to evaluate overdue reminders. A lower value makes escalation feel faster."
+      default: 15
+      selector:
+        number:
+          min: 1
+          max: 60
+          step: 1
+          mode: box
+
+    minimum_overdue_count:
+      name: "Minimum Overdue Count"
+      description: "Do nothing until the overdue count reaches this number."
+      default: 1
+      selector:
+        number:
+          min: 1
+          max: 100
+          step: 1
+          mode: box
+
+    condition_template:
+      name: "Condition Template"
+      description: "Optional Home Assistant template that must be true before escalation runs. Default is always on."
+      default: "{{ true }}"
+      selector:
+        text: {}
+
+    notification_tag_prefix:
+      name: "Notification Tag Prefix"
+      description: "Base tag used so repeated notifications update the same card instead of stacking forever."
+      default: "keepup_overdue_escalation"
+      selector:
+        text: {}
+
+    primary_device:
+      name: "Primary Device"
+      description: "Default device for escalation notifications."
+      selector:
+        device:
+          filter:
+            integration: mobile_app
+
+    gentle_device:
+      name: "Gentle Device Override"
+      description: "Optional device for the gentle level. Leave blank to use the primary device."
+      default: ""
+      selector:
+        device:
+          filter:
+            integration: mobile_app
+
+    warning_device:
+      name: "Warning Device Override"
+      description: "Optional device for the warning level. Leave blank to use the primary device."
+      default: ""
+      selector:
+        device:
+          filter:
+            integration: mobile_app
+
+    urgent_device:
+      name: "Urgent Device Override"
+      description: "Optional device for the urgent level. Leave blank to use the primary device."
+      default: ""
+      selector:
+        device:
+          filter:
+            integration: mobile_app
+
+    critical_device:
+      name: "Critical Device Override"
+      description: "Optional device for the critical level. Leave blank to use the primary device."
+      default: ""
+      selector:
+        device:
+          filter:
+            integration: mobile_app
+
+    gentle_age_value:
+      name: "Gentle Age Value"
+      description: "Age threshold for the gentle reminder bucket."
+      default: 1
+      selector:
+        number:
+          min: 0.1
+          max: 999
+          step: 0.1
+          mode: box
+
+    gentle_age_unit:
+      name: "Gentle Age Unit"
+      description: "Unit for the gentle threshold."
+      default: "hours"
+      selector:
+        select:
+          options:
+            - "hours"
+            - "days"
+
+    warning_age_value:
+      name: "Warning Age Value"
+      description: "Age threshold for the warning bucket."
+      default: 6
+      selector:
+        number:
+          min: 0.1
+          max: 999
+          step: 0.1
+          mode: box
+
+    warning_age_unit:
+      name: "Warning Age Unit"
+      description: "Unit for the warning threshold."
+      default: "hours"
+      selector:
+        select:
+          options:
+            - "hours"
+            - "days"
+
+    urgent_age_value:
+      name: "Urgent Age Value"
+      description: "Age threshold for the urgent bucket."
+      default: 1
+      selector:
+        number:
+          min: 0.1
+          max: 999
+          step: 0.1
+          mode: box
+
+    urgent_age_unit:
+      name: "Urgent Age Unit"
+      description: "Unit for the urgent threshold."
+      default: "days"
+      selector:
+        select:
+          options:
+            - "hours"
+            - "days"
+
+    critical_age_value:
+      name: "Critical Age Value"
+      description: "Age threshold for the critical bucket."
+      default: 3
+      selector:
+        number:
+          min: 0.1
+          max: 999
+          step: 0.1
+          mode: box
+
+    critical_age_unit:
+      name: "Critical Age Unit"
+      description: "Unit for the critical threshold."
+      default: "days"
+      selector:
+        select:
+          options:
+            - "hours"
+            - "days"
+
+    raise_backend_priority_gentle:
+      name: "Promote Gentle Bucket in Backend"
+      description: "If enabled, reminders in the gentle bucket will be updated in KeepUp."
+      default: false
+      selector:
+        boolean: {}
+
+    gentle_backend_priority_value:
+      name: "Gentle Backend Priority"
+      description: "Priority to write back for gentle bucket reminders."
+      default: "normal"
+      selector:
+        select:
+          options:
+            - "low"
+            - "normal"
+            - "high"
+
+    raise_backend_priority_warning:
+      name: "Promote Warning Bucket in Backend"
+      description: "If enabled, reminders in the warning bucket will be updated in KeepUp."
+      default: false
+      selector:
+        boolean: {}
+
+    warning_backend_priority_value:
+      name: "Warning Backend Priority"
+      description: "Priority to write back for warning bucket reminders."
+      default: "high"
+      selector:
+        select:
+          options:
+            - "low"
+            - "normal"
+            - "high"
+
+    raise_backend_priority_urgent:
+      name: "Promote Urgent Bucket in Backend"
+      description: "If enabled, reminders in the urgent bucket will be updated in KeepUp."
+      default: false
+      selector:
+        boolean: {}
+
+    urgent_backend_priority_value:
+      name: "Urgent Backend Priority"
+      description: "Priority to write back for urgent bucket reminders."
+      default: "high"
+      selector:
+        select:
+          options:
+            - "low"
+            - "normal"
+            - "high"
+
+    raise_backend_priority_critical:
+      name: "Promote Critical Bucket in Backend"
+      description: "If enabled, reminders in the critical bucket will be updated in KeepUp."
+      default: false
+      selector:
+        boolean: {}
+
+    critical_backend_priority_value:
+      name: "Critical Backend Priority"
+      description: "Priority to write back for critical bucket reminders."
+      default: "high"
+      selector:
+        select:
+          options:
+            - "low"
+            - "normal"
+            - "high"
+
+    gentle_title:
+      name: "Gentle Title"
+      description: "Notification title for the gentle bucket."
+      default: "Overdue Reminder"
+      selector:
+        text: {}
+
+    warning_title:
+      name: "Warning Title"
+      description: "Notification title for the warning bucket."
+      default: "Reminder Still Overdue"
+      selector:
+        text: {}
+
+    urgent_title:
+      name: "Urgent Title"
+      description: "Notification title for the urgent bucket."
+      default: "Reminder Needs Attention"
+      selector:
+        text: {}
+
+    critical_title:
+      name: "Critical Title"
+      description: "Notification title for the critical bucket."
+      default: "Reminder Is Very Overdue"
+      selector:
+        text: {}
+
+    include_reminder_list:
+      name: "Include Reminder List"
+      description: "Show matching reminders in the notification body."
+      default: true
+      selector:
+        boolean: {}
+
+    include_due_date:
+      name: "Include Due Date"
+      description: "Show due dates in the list body."
+      default: true
+      selector:
+        boolean: {}
+
+    include_overdue_age:
+      name: "Include Overdue Age"
+      description: "Show how long each reminder has been overdue."
+      default: true
+      selector:
+        boolean: {}
+
+    include_priority:
+      name: "Include Priority"
+      description: "Show reminder priority in the list body."
+      default: true
+      selector:
+        boolean: {}
+
+    max_items:
+      name: "Max Items Per Notification"
+      description: "Maximum reminders to show in each escalation message."
+      default: 5
+      selector:
+        number:
+          min: 1
+          max: 50
+          step: 1
+          mode: box
+
+    sort_order:
+      name: "Sort Order"
+      description: "How reminders should be ordered inside each escalation message."
+      default: "oldest_due_first"
+      selector:
+        select:
+          options:
+            - "oldest_due_first"
+            - "newest_due_first"
+            - "title"
+
+    date_format:
+      name: "Due Date Format"
+      description: "Format used when showing due dates."
+      default: "%b %d, %I:%M %p"
+      selector:
+        text: {}
+
+    sticky_notifications:
+      name: "Sticky Notifications"
+      description: "Keep notifications on screen until the user dismisses them."
+      default: true
+      selector:
+        boolean: {}
+
+    gentle_sound:
+      name: "Gentle Sound"
+      description: "Optional mobile notification sound for the gentle bucket."
+      default: ""
+      selector:
+        text: {}
+
+    warning_sound:
+      name: "Warning Sound"
+      description: "Optional mobile notification sound for the warning bucket."
+      default: ""
+      selector:
+        text: {}
+
+    urgent_sound:
+      name: "Urgent Sound"
+      description: "Optional mobile notification sound for the urgent bucket."
+      default: "alarm"
+      selector:
+        text: {}
+
+    critical_sound:
+      name: "Critical Sound"
+      description: "Optional mobile notification sound for the critical bucket."
+      default: "alarm"
+      selector:
+        text: {}
+
+    light_entity:
+      name: "Light Entity (Optional)"
+      description: "Optional light to use as a visual escalation cue."
+      default: {}
+      selector:
+        target:
+          entity:
+            domain: light
+
+    gentle_light_color:
+      name: "Gentle Light Color"
+      description: "Color used when the gentle bucket fires."
+      default: "yellow"
+      selector:
+        select:
+          options:
+            - "yellow"
+            - "amber"
+            - "orange"
+            - "red"
+            - "white"
+
+    warning_light_color:
+      name: "Warning Light Color"
+      description: "Color used when the warning bucket fires."
+      default: "orange"
+      selector:
+        select:
+          options:
+            - "yellow"
+            - "amber"
+            - "orange"
+            - "red"
+            - "white"
+
+    urgent_light_color:
+      name: "Urgent Light Color"
+      description: "Color used when the urgent bucket fires."
+      default: "red"
+      selector:
+        select:
+          options:
+            - "yellow"
+            - "amber"
+            - "orange"
+            - "red"
+            - "white"
+
+    critical_light_color:
+      name: "Critical Light Color"
+      description: "Color used when the critical bucket fires."
+      default: "red"
+      selector:
+        select:
+          options:
+            - "yellow"
+            - "amber"
+            - "orange"
+            - "red"
+            - "white"
+
+    flash_critical_light:
+      name: "Flash Critical Light"
+      description: "Flash the light when the critical bucket fires."
+      default: true
+      selector:
+        boolean: {}
+
+mode: queued
+max_exceeded: silent
+
+trigger:
+  - platform: time_pattern
+    minutes: "/1"
+
+variables:
+  overdue_sensor: !input overdue_sensor
+  check_every_minutes: !input check_every_minutes
+  minimum_overdue_count: !input minimum_overdue_count
+  condition_template: !input condition_template
+  notification_tag_prefix: !input notification_tag_prefix
+  primary_device: !input primary_device
+  gentle_device: !input gentle_device
+  warning_device: !input warning_device
+  urgent_device: !input urgent_device
+  critical_device: !input critical_device
+  gentle_age_value: !input gentle_age_value
+  gentle_age_unit: !input gentle_age_unit
+  warning_age_value: !input warning_age_value
+  warning_age_unit: !input warning_age_unit
+  urgent_age_value: !input urgent_age_value
+  urgent_age_unit: !input urgent_age_unit
+  critical_age_value: !input critical_age_value
+  critical_age_unit: !input critical_age_unit
+  gentle_title: !input gentle_title
+  warning_title: !input warning_title
+  urgent_title: !input urgent_title
+  critical_title: !input critical_title
+  include_reminder_list: !input include_reminder_list
+  include_due_date: !input include_due_date
+  include_overdue_age: !input include_overdue_age
+  include_priority: !input include_priority
+  max_items: !input max_items
+  sort_order: !input sort_order
+  date_format: !input date_format
+  sticky_notifications: !input sticky_notifications
+  gentle_sound: !input gentle_sound
+  warning_sound: !input warning_sound
+  urgent_sound: !input urgent_sound
+  critical_sound: !input critical_sound
+  light_entity: !input light_entity
+  gentle_light_color: !input gentle_light_color
+  warning_light_color: !input warning_light_color
+  urgent_light_color: !input urgent_light_color
+  critical_light_color: !input critical_light_color
+  flash_critical_light: !input flash_critical_light
+  raise_backend_priority_gentle: !input raise_backend_priority_gentle
+  gentle_backend_priority_value: !input gentle_backend_priority_value
+  raise_backend_priority_warning: !input raise_backend_priority_warning
+  warning_backend_priority_value: !input warning_backend_priority_value
+  raise_backend_priority_urgent: !input raise_backend_priority_urgent
+  urgent_backend_priority_value: !input urgent_backend_priority_value
+  raise_backend_priority_critical: !input raise_backend_priority_critical
+  critical_backend_priority_value: !input critical_backend_priority_value
+  gentle_threshold_hours: >-
+    {{ gentle_age_value * 24 if gentle_age_unit == 'days' else gentle_age_value }}
+  warning_threshold_hours: >-
+    {{ warning_age_value * 24 if warning_age_unit == 'days' else warning_age_value }}
+  urgent_threshold_hours: >-
+    {{ urgent_age_value * 24 if urgent_age_unit == 'days' else urgent_age_value }}
+  critical_threshold_hours: >-
+    {{ critical_age_value * 24 if critical_age_unit == 'days' else critical_age_value }}
+
+condition:
+  - condition: template
+    value_template: "{{ (now().minute % check_every_minutes) == 0 }}"
+  - condition: template
+    value_template: "{{ (states(overdue_sensor) | int(0)) >= (minimum_overdue_count | int(1)) }}"
+  - condition: template
+    value_template: !input condition_template
+
+action:
+  - choose:
+      - conditions:
+          - condition: template
+            value_template: >-
+              {% set items = state_attr(overdue_sensor, 'overdue_reminders') or [] %}
+              {% set ns = namespace(count=0) %}
+              {% for item in items %}
+                {% set due = item.get('due_date') if item is mapping else none %}
+                {% if due %}
+                  {% set age_hours = (as_timestamp(now()) - as_timestamp(due)) / 3600 %}
+                  {% if age_hours >= gentle_threshold_hours and age_hours < warning_threshold_hours %}
+                    {% set ns.count = ns.count + 1 %}
+                  {% endif %}
+                {% endif %}
+              {% endfor %}
+              {{ ns.count > 0 }}
+        sequence:
+          - choose:
+              - conditions:
+                  - condition: template
+                    value_template: "{{ gentle_device != '' }}"
+                sequence:
+                  - domain: mobile_app
+                    type: notify
+                    device_id: !input gentle_device
+                    title: "{{ gentle_title }}"
+                    message: >-
+                      {% set items = state_attr(overdue_sensor, 'overdue_reminders') or [] %}
+                      {% if sort_order == 'title' %}
+                        {% set items = items | sort(attribute='title') %}
+                      {% elif sort_order == 'newest_due_first' %}
+                        {% set items = items | sort(attribute='due_date', reverse=true) %}
+                      {% else %}
+                        {% set items = items | sort(attribute='due_date') %}
+                      {% endif %}
+                      {% set ns = namespace(lines=[], count=0) %}
+                      {% for item in items %}
+                        {% set due = item.get('due_date') if item is mapping else none %}
+                        {% if due %}
+                          {% set age_hours = (as_timestamp(now()) - as_timestamp(due)) / 3600 %}
+                          {% if age_hours >= gentle_threshold_hours and age_hours < warning_threshold_hours and ns.count < max_items %}
+                            {% set line = '• ' ~ (item.get('title') if item.get('title') else 'Reminder') %}
+                            {% if include_overdue_age %}
+                              {% set line = line ~ ' — ' ~ (age_hours | round(1)) ~ 'h overdue' %}
+                            {% endif %}
+                            {% if include_due_date %}
+                              {% set line = line ~ ' (due ' ~ ((due | as_local).strftime(date_format)) ~ ')' %}
+                            {% endif %}
+                            {% if include_priority %}
+                              {% set line = line ~ ' [' ~ (item.get('priority') if item.get('priority') else 'normal') ~ ']' %}
+                            {% endif %}
+                            {% set ns.lines = ns.lines + [line] %}
+                            {% set ns.count = ns.count + 1 %}
+                          {% endif %}
+                        {% endif %}
+                      {% endfor %}
+                      {% if include_reminder_list and ns.lines | length > 0 %}
+                        {{ ns.lines | join('\n') }}
+                      {% else %}
+                        {{ ((state_attr(overdue_sensor, 'overdue_reminders') or []) | length) }} reminders are still overdue.
+                      {% endif %}
+                    data:
+                      channel: !input phone_notification_channel
+                      group: !input phone_notification_group
+                      tag: "{{ notification_tag_prefix }}_gentle"
+                      sticky: !input sticky_notifications
+                      sound: !input gentle_sound
+                      priority: "default"
+          - choose:
+              - conditions:
+                  - condition: template
+                    value_template: "{{ raise_backend_priority_gentle }}"
+                sequence:
+                  - repeat:
+                      for_each: >-
+                        {% set items = state_attr(overdue_sensor, 'overdue_reminders') or [] %}
+                        {% set ns = namespace(items=[]) %}
+                        {% for item in items %}
+                          {% set due = item.get('due_date') if item is mapping else none %}
+                          {% if due %}
+                            {% set age_hours = (as_timestamp(now()) - as_timestamp(due)) / 3600 %}
+                            {% if age_hours >= gentle_threshold_hours and age_hours < warning_threshold_hours %}
+                              {% set ns.items = ns.items + [item] %}
+                            {% endif %}
+                          {% endif %}
+                        {% endfor %}
+                        {{ ns.items }}
+                      sequence:
+                        - choose:
+                            - conditions:
+                                - condition: template
+                                  value_template: >-
+                                    {{ (repeat.item.get('priority') if repeat.item is mapping else 'normal') != gentle_backend_priority_value }}
+                              sequence:
+                                - service: keepup_reminder.manage_reminder
+                                  data:
+                                    id: "{{ repeat.item.get('id') if repeat.item is mapping else repeat.item }}"
+                                    action: update
+                                    priority: "{{ gentle_backend_priority_value }}"
+            default:
+              - domain: mobile_app
+                type: notify
+                device_id: !input primary_device
+                title: "{{ gentle_title }}"
+                message: >-
+                  {% set items = state_attr(overdue_sensor, 'overdue_reminders') or [] %}
+                  {% if sort_order == 'title' %}
+                    {% set items = items | sort(attribute='title') %}
+                  {% elif sort_order == 'newest_due_first' %}
+                    {% set items = items | sort(attribute='due_date', reverse=true) %}
+                  {% else %}
+                    {% set items = items | sort(attribute='due_date') %}
+                  {% endif %}
+                  {% set ns = namespace(lines=[], count=0) %}
+                  {% for item in items %}
+                    {% set due = item.get('due_date') if item is mapping else none %}
+                    {% if due %}
+                      {% set age_hours = (as_timestamp(now()) - as_timestamp(due)) / 3600 %}
+                      {% if age_hours >= gentle_threshold_hours and age_hours < warning_threshold_hours and ns.count < max_items %}
+                        {% set line = '• ' ~ (item.get('title') if item.get('title') else 'Reminder') %}
+                        {% if include_overdue_age %}
+                          {% set line = line ~ ' — ' ~ (age_hours | round(1)) ~ 'h overdue' %}
+                        {% endif %}
+                        {% if include_due_date %}
+                          {% set line = line ~ ' (due ' ~ ((due | as_local).strftime(date_format)) ~ ')' %}
+                        {% endif %}
+                        {% if include_priority %}
+                          {% set line = line ~ ' [' ~ (item.get('priority') if item.get('priority') else 'normal') ~ ']' %}
+                        {% endif %}
+                        {% set ns.lines = ns.lines + [line] %}
+                        {% set ns.count = ns.count + 1 %}
+                      {% endif %}
+                    {% endif %}
+                  {% endfor %}
+                  {% if include_reminder_list and ns.lines | length > 0 %}
+                    {{ ns.lines | join('\n') }}
+                  {% else %}
+                    {{ ((state_attr(overdue_sensor, 'overdue_reminders') or []) | length) }} reminders are still overdue.
+                  {% endif %}
+                data:
+                  channel: !input phone_notification_channel
+                  group: !input phone_notification_group
+                  tag: "{{ notification_tag_prefix }}_gentle"
+                  sticky: !input sticky_notifications
+                  sound: !input gentle_sound
+                  priority: "default"
+
+  - choose:
+      - conditions:
+          - condition: template
+            value_template: >-
+              {% set items = state_attr(overdue_sensor, 'overdue_reminders') or [] %}
+              {% set ns = namespace(count=0) %}
+              {% for item in items %}
+                {% set due = item.get('due_date') if item is mapping else none %}
+                {% if due %}
+                  {% set age_hours = (as_timestamp(now()) - as_timestamp(due)) / 3600 %}
+                  {% if age_hours >= warning_threshold_hours and age_hours < urgent_threshold_hours %}
+                    {% set ns.count = ns.count + 1 %}
+                  {% endif %}
+                {% endif %}
+              {% endfor %}
+              {{ ns.count > 0 }}
+        sequence:
+          - choose:
+              - conditions:
+                  - condition: template
+                    value_template: "{{ warning_device != '' }}"
+                sequence:
+                  - domain: mobile_app
+                    type: notify
+                    device_id: !input warning_device
+                    title: "{{ warning_title }}"
+                    message: >-
+                      {% set items = state_attr(overdue_sensor, 'overdue_reminders') or [] %}
+                      {% if sort_order == 'title' %}
+                        {% set items = items | sort(attribute='title') %}
+                      {% elif sort_order == 'newest_due_first' %}
+                        {% set items = items | sort(attribute='due_date', reverse=true) %}
+                      {% else %}
+                        {% set items = items | sort(attribute='due_date') %}
+                      {% endif %}
+                      {% set ns = namespace(lines=[], count=0) %}
+                      {% for item in items %}
+                        {% set due = item.get('due_date') if item is mapping else none %}
+                        {% if due %}
+                          {% set age_hours = (as_timestamp(now()) - as_timestamp(due)) / 3600 %}
+                          {% if age_hours >= warning_threshold_hours and age_hours < urgent_threshold_hours and ns.count < max_items %}
+                            {% set line = '• ' ~ (item.get('title') if item.get('title') else 'Reminder') %}
+                            {% if include_overdue_age %}
+                              {% set line = line ~ ' — ' ~ (age_hours | round(1)) ~ 'h overdue' %}
+                            {% endif %}
+                            {% if include_due_date %}
+                              {% set line = line ~ ' (due ' ~ ((due | as_local).strftime(date_format)) ~ ')' %}
+                            {% endif %}
+                            {% if include_priority %}
+                              {% set line = line ~ ' [' ~ (item.get('priority') if item.get('priority') else 'normal') ~ ']' %}
+                            {% endif %}
+                            {% set ns.lines = ns.lines + [line] %}
+                            {% set ns.count = ns.count + 1 %}
+                          {% endif %}
+                        {% endif %}
+                      {% endfor %}
+                      {% if include_reminder_list and ns.lines | length > 0 %}
+                        {{ ns.lines | join('\n') }}
+                      {% else %}
+                        {{ ((state_attr(overdue_sensor, 'overdue_reminders') or []) | length) }} reminders are still overdue.
+                      {% endif %}
+                    data:
+                      channel: !input phone_notification_channel
+                      group: !input phone_notification_group
+                      tag: "{{ notification_tag_prefix }}_warning"
+                      sticky: !input sticky_notifications
+                      sound: !input warning_sound
+                      priority: "high"
+  - choose:
+      - conditions:
+          - condition: template
+            value_template: "{{ raise_backend_priority_warning }}"
+        sequence:
+          - repeat:
+              for_each: >-
+                {% set items = state_attr(overdue_sensor, 'overdue_reminders') or [] %}
+                {% set ns = namespace(items=[]) %}
+                {% for item in items %}
+                  {% set due = item.get('due_date') if item is mapping else none %}
+                  {% if due %}
+                    {% set age_hours = (as_timestamp(now()) - as_timestamp(due)) / 3600 %}
+                    {% if age_hours >= warning_threshold_hours and age_hours < urgent_threshold_hours %}
+                      {% set ns.items = ns.items + [item] %}
+                    {% endif %}
+                  {% endif %}
+                {% endfor %}
+                {{ ns.items }}
+              sequence:
+                - choose:
+                    - conditions:
+                        - condition: template
+                          value_template: >-
+                            {{ (repeat.item.get('priority') if repeat.item is mapping else 'normal') != warning_backend_priority_value }}
+                      sequence:
+                        - service: keepup_reminder.manage_reminder
+                          data:
+                            id: "{{ repeat.item.get('id') if repeat.item is mapping else repeat.item }}"
+                            action: update
+                            priority: "{{ warning_backend_priority_value }}"
+    default:
+      - domain: mobile_app
+        type: notify
+        device_id: !input primary_device
+        title: "{{ warning_title }}"
+        message: >-
+          {% set items = state_attr(overdue_sensor, 'overdue_reminders') or [] %}
+          {% if sort_order == 'title' %}
+            {% set items = items | sort(attribute='title') %}
+          {% elif sort_order == 'newest_due_first' %}
+            {% set items = items | sort(attribute='due_date', reverse=true) %}
+          {% else %}
+            {% set items = items | sort(attribute='due_date') %}
+          {% endif %}
+          {% set ns = namespace(lines=[], count=0) %}
+          {% for item in items %}
+            {% set due = item.get('due_date') if item is mapping else none %}
+            {% if due %}
+              {% set age_hours = (as_timestamp(now()) - as_timestamp(due)) / 3600 %}
+              {% if age_hours >= warning_threshold_hours and age_hours < urgent_threshold_hours and ns.count < max_items %}
+                {% set line = '• ' ~ (item.get('title') if item.get('title') else 'Reminder') %}
+                {% if include_overdue_age %}
+                  {% set line = line ~ ' — ' ~ (age_hours | round(1)) ~ 'h overdue' %}
+                {% endif %}
+                {% if include_due_date %}
+                  {% set line = line ~ ' (due ' ~ ((due | as_local).strftime(date_format)) ~ ')' %}
+                {% endif %}
+                {% if include_priority %}
+                  {% set line = line ~ ' [' ~ (item.get('priority') if item.get('priority') else 'normal') ~ ']' %}
+                {% endif %}
+                {% set ns.lines = ns.lines + [line] %}
+                {% set ns.count = ns.count + 1 %}
+              {% endif %}
+            {% endif %}
+          {% endfor %}
+          {% if include_reminder_list and ns.lines | length > 0 %}
+            {{ ns.lines | join('\n') }}
+          {% else %}
+            {{ ((state_attr(overdue_sensor, 'overdue_reminders') or []) | length) }} reminders are still overdue.
+          {% endif %}
+        data:
+          channel: !input phone_notification_channel
+          group: !input phone_notification_group
+          tag: "{{ notification_tag_prefix }}_warning"
+          sticky: !input sticky_notifications
+          sound: !input warning_sound
+          priority: "high"
+
+  - choose:
+      - conditions:
+          - condition: template
+            value_template: >-
+              {% set items = state_attr(overdue_sensor, 'overdue_reminders') or [] %}
+              {% set ns = namespace(count=0) %}
+              {% for item in items %}
+                {% set due = item.get('due_date') if item is mapping else none %}
+                {% if due %}
+                  {% set age_hours = (as_timestamp(now()) - as_timestamp(due)) / 3600 %}
+                  {% if age_hours >= urgent_threshold_hours and age_hours < critical_threshold_hours %}
+                    {% set ns.count = ns.count + 1 %}
+                  {% endif %}
+                {% endif %}
+              {% endfor %}
+              {{ ns.count > 0 }}
+        sequence:
+          - choose:
+              - conditions:
+                  - condition: template
+                    value_template: "{{ urgent_device != '' }}"
+                sequence:
+                  - domain: mobile_app
+                    type: notify
+                    device_id: !input urgent_device
+                    title: "{{ urgent_title }}"
+                    message: >-
+                      {% set items = state_attr(overdue_sensor, 'overdue_reminders') or [] %}
+                      {% if sort_order == 'title' %}
+                        {% set items = items | sort(attribute='title') %}
+                      {% elif sort_order == 'newest_due_first' %}
+                        {% set items = items | sort(attribute='due_date', reverse=true) %}
+                      {% else %}
+                        {% set items = items | sort(attribute='due_date') %}
+                      {% endif %}
+                      {% set ns = namespace(lines=[], count=0) %}
+                      {% for item in items %}
+                        {% set due = item.get('due_date') if item is mapping else none %}
+                        {% if due %}
+                          {% set age_hours = (as_timestamp(now()) - as_timestamp(due)) / 3600 %}
+                          {% if age_hours >= urgent_threshold_hours and age_hours < critical_threshold_hours and ns.count < max_items %}
+                            {% set line = '• ' ~ (item.get('title') if item.get('title') else 'Reminder') %}
+                            {% if include_overdue_age %}
+                              {% set line = line ~ ' — ' ~ (age_hours | round(1)) ~ 'h overdue' %}
+                            {% endif %}
+                            {% if include_due_date %}
+                              {% set line = line ~ ' (due ' ~ ((due | as_local).strftime(date_format)) ~ ')' %}
+                            {% endif %}
+                            {% if include_priority %}
+                              {% set line = line ~ ' [' ~ (item.get('priority') if item.get('priority') else 'normal') ~ ']' %}
+                            {% endif %}
+                            {% set ns.lines = ns.lines + [line] %}
+                            {% set ns.count = ns.count + 1 %}
+                          {% endif %}
+                        {% endif %}
+                      {% endfor %}
+                      {% if include_reminder_list and ns.lines | length > 0 %}
+                        {{ ns.lines | join('\n') }}
+                      {% else %}
+                        {{ ((state_attr(overdue_sensor, 'overdue_reminders') or []) | length) }} reminders are still overdue.
+                      {% endif %}
+                    data:
+                      channel: !input phone_notification_channel
+                      group: !input phone_notification_group
+                      tag: "{{ notification_tag_prefix }}_urgent"
+                      sticky: !input sticky_notifications
+                      sound: !input urgent_sound
+                      priority: "high"
+  - choose:
+      - conditions:
+          - condition: template
+            value_template: "{{ raise_backend_priority_urgent }}"
+        sequence:
+          - repeat:
+              for_each: >-
+                {% set items = state_attr(overdue_sensor, 'overdue_reminders') or [] %}
+                {% set ns = namespace(items=[]) %}
+                {% for item in items %}
+                  {% set due = item.get('due_date') if item is mapping else none %}
+                  {% if due %}
+                    {% set age_hours = (as_timestamp(now()) - as_timestamp(due)) / 3600 %}
+                    {% if age_hours >= urgent_threshold_hours and age_hours < critical_threshold_hours %}
+                      {% set ns.items = ns.items + [item] %}
+                    {% endif %}
+                  {% endif %}
+                {% endfor %}
+                {{ ns.items }}
+              sequence:
+                - choose:
+                    - conditions:
+                        - condition: template
+                          value_template: >-
+                            {{ (repeat.item.get('priority') if repeat.item is mapping else 'normal') != urgent_backend_priority_value }}
+                      sequence:
+                        - service: keepup_reminder.manage_reminder
+                          data:
+                            id: "{{ repeat.item.get('id') if repeat.item is mapping else repeat.item }}"
+                            action: update
+                            priority: "{{ urgent_backend_priority_value }}"
+    default:
+      - domain: mobile_app
+        type: notify
+        device_id: !input primary_device
+        title: "{{ urgent_title }}"
+        message: >-
+          {% set items = state_attr(overdue_sensor, 'overdue_reminders') or [] %}
+          {% if sort_order == 'title' %}
+            {% set items = items | sort(attribute='title') %}
+          {% elif sort_order == 'newest_due_first' %}
+            {% set items = items | sort(attribute='due_date', reverse=true) %}
+          {% else %}
+            {% set items = items | sort(attribute='due_date') %}
+          {% endif %}
+          {% set ns = namespace(lines=[], count=0) %}
+          {% for item in items %}
+            {% set due = item.get('due_date') if item is mapping else none %}
+            {% if due %}
+              {% set age_hours = (as_timestamp(now()) - as_timestamp(due)) / 3600 %}
+              {% if age_hours >= urgent_threshold_hours and age_hours < critical_threshold_hours and ns.count < max_items %}
+                {% set line = '• ' ~ (item.get('title') if item.get('title') else 'Reminder') %}
+                {% if include_overdue_age %}
+                  {% set line = line ~ ' — ' ~ (age_hours | round(1)) ~ 'h overdue' %}
+                {% endif %}
+                {% if include_due_date %}
+                  {% set line = line ~ ' (due ' ~ ((due | as_local).strftime(date_format)) ~ ')' %}
+                {% endif %}
+                {% if include_priority %}
+                  {% set line = line ~ ' [' ~ (item.get('priority') if item.get('priority') else 'normal') ~ ']' %}
+                {% endif %}
+                {% set ns.lines = ns.lines + [line] %}
+                {% set ns.count = ns.count + 1 %}
+              {% endif %}
+            {% endif %}
+          {% endfor %}
+          {% if include_reminder_list and ns.lines | length > 0 %}
+            {{ ns.lines | join('\n') }}
+          {% else %}
+            {{ ((state_attr(overdue_sensor, 'overdue_reminders') or []) | length) }} reminders are still overdue.
+          {% endif %}
+        data:
+          channel: !input phone_notification_channel
+          group: !input phone_notification_group
+          tag: "{{ notification_tag_prefix }}_urgent"
+          sticky: !input sticky_notifications
+          sound: !input urgent_sound
+          priority: "high"
+
+  - choose:
+      - conditions:
+          - condition: template
+            value_template: >-
+              {% set items = state_attr(overdue_sensor, 'overdue_reminders') or [] %}
+              {% set ns = namespace(count=0) %}
+              {% for item in items %}
+                {% set due = item.get('due_date') if item is mapping else none %}
+                {% if due %}
+                  {% set age_hours = (as_timestamp(now()) - as_timestamp(due)) / 3600 %}
+                  {% if age_hours >= critical_threshold_hours %}
+                    {% set ns.count = ns.count + 1 %}
+                  {% endif %}
+                {% endif %}
+              {% endfor %}
+              {{ ns.count > 0 }}
+        sequence:
+          - choose:
+              - conditions:
+                  - condition: template
+                    value_template: "{{ critical_device != '' }}"
+                sequence:
+                  - domain: mobile_app
+                    type: notify
+                    device_id: !input critical_device
+                    title: "{{ critical_title }}"
+                    message: >-
+                      {% set items = state_attr(overdue_sensor, 'overdue_reminders') or [] %}
+                      {% if sort_order == 'title' %}
+                        {% set items = items | sort(attribute='title') %}
+                      {% elif sort_order == 'newest_due_first' %}
+                        {% set items = items | sort(attribute='due_date', reverse=true) %}
+                      {% else %}
+                        {% set items = items | sort(attribute='due_date') %}
+                      {% endif %}
+                      {% set ns = namespace(lines=[], count=0) %}
+                      {% for item in items %}
+                        {% set due = item.get('due_date') if item is mapping else none %}
+                        {% if due %}
+                          {% set age_hours = (as_timestamp(now()) - as_timestamp(due)) / 3600 %}
+                          {% if age_hours >= critical_threshold_hours and ns.count < max_items %}
+                            {% set line = '• ' ~ (item.get('title') if item.get('title') else 'Reminder') %}
+                            {% if include_overdue_age %}
+                              {% set line = line ~ ' — ' ~ (age_hours | round(1)) ~ 'h overdue' %}
+                            {% endif %}
+                            {% if include_due_date %}
+                              {% set line = line ~ ' (due ' ~ ((due | as_local).strftime(date_format)) ~ ')' %}
+                            {% endif %}
+                            {% if include_priority %}
+                              {% set line = line ~ ' [' ~ (item.get('priority') if item.get('priority') else 'normal') ~ ']' %}
+                            {% endif %}
+                            {% set ns.lines = ns.lines + [line] %}
+                            {% set ns.count = ns.count + 1 %}
+                          {% endif %}
+                        {% endif %}
+                      {% endfor %}
+                      {% if include_reminder_list and ns.lines | length > 0 %}
+                        {{ ns.lines | join('\n') }}
+                      {% else %}
+                        {{ ((state_attr(overdue_sensor, 'overdue_reminders') or []) | length) }} reminders are still overdue.
+                      {% endif %}
+                    data:
+                      channel: !input phone_notification_channel
+                      group: !input phone_notification_group
+                      tag: "{{ notification_tag_prefix }}_critical"
+                      sticky: !input sticky_notifications
+                      sound: !input critical_sound
+                      priority: "high"
+                      ttl: 0
+  - choose:
+      - conditions:
+          - condition: template
+            value_template: "{{ raise_backend_priority_critical }}"
+        sequence:
+          - repeat:
+              for_each: >-
+                {% set items = state_attr(overdue_sensor, 'overdue_reminders') or [] %}
+                {% set ns = namespace(items=[]) %}
+                {% for item in items %}
+                  {% set due = item.get('due_date') if item is mapping else none %}
+                  {% if due %}
+                    {% set age_hours = (as_timestamp(now()) - as_timestamp(due)) / 3600 %}
+                    {% if age_hours >= critical_threshold_hours %}
+                      {% set ns.items = ns.items + [item] %}
+                    {% endif %}
+                  {% endif %}
+                {% endfor %}
+                {{ ns.items }}
+              sequence:
+                - choose:
+                    - conditions:
+                        - condition: template
+                          value_template: >-
+                            {{ (repeat.item.get('priority') if repeat.item is mapping else 'normal') != critical_backend_priority_value }}
+                      sequence:
+                        - service: keepup_reminder.manage_reminder
+                          data:
+                            id: "{{ repeat.item.get('id') if repeat.item is mapping else repeat.item }}"
+                            action: update
+                            priority: "{{ critical_backend_priority_value }}"
+    default:
+      - domain: mobile_app
+        type: notify
+        device_id: !input primary_device
+        title: "{{ critical_title }}"
+        message: >-
+          {% set items = state_attr(overdue_sensor, 'overdue_reminders') or [] %}
+          {% if sort_order == 'title' %}
+            {% set items = items | sort(attribute='title') %}
+          {% elif sort_order == 'newest_due_first' %}
+            {% set items = items | sort(attribute='due_date', reverse=true) %}
+          {% else %}
+            {% set items = items | sort(attribute='due_date') %}
+          {% endif %}
+          {% set ns = namespace(lines=[], count=0) %}
+          {% for item in items %}
+            {% set due = item.get('due_date') if item is mapping else none %}
+            {% if due %}
+              {% set age_hours = (as_timestamp(now()) - as_timestamp(due)) / 3600 %}
+              {% if age_hours >= critical_threshold_hours and ns.count < max_items %}
+                {% set line = '• ' ~ (item.get('title') if item.get('title') else 'Reminder') %}
+                {% if include_overdue_age %}
+                  {% set line = line ~ ' — ' ~ (age_hours | round(1)) ~ 'h overdue' %}
+                {% endif %}
+                {% if include_due_date %}
+                  {% set line = line ~ ' (due ' ~ ((due | as_local).strftime(date_format)) ~ ')' %}
+                {% endif %}
+                {% if include_priority %}
+                  {% set line = line ~ ' [' ~ (item.get('priority') if item.get('priority') else 'normal') ~ ']' %}
+                {% endif %}
+                {% set ns.lines = ns.lines + [line] %}
+                {% set ns.count = ns.count + 1 %}
+              {% endif %}
+            {% endif %}
+          {% endfor %}
+          {% if include_reminder_list and ns.lines | length > 0 %}
+            {{ ns.lines | join('\n') }}
+          {% else %}
+            {{ ((state_attr(overdue_sensor, 'overdue_reminders') or []) | length) }} reminders are still overdue.
+          {% endif %}
+        data:
+          channel: !input phone_notification_channel
+          group: !input phone_notification_group
+          tag: "{{ notification_tag_prefix }}_critical"
+          sticky: !input sticky_notifications
+          sound: !input critical_sound
+          priority: "high"
+          ttl: 0
+
+  - choose:
+      - conditions:
+          - condition: template
+            value_template: "{{ light_entity | length > 0 }}"
+        sequence:
+          - choose:
+              - conditions:
+                  - condition: template
+                    value_template: >-
+                      {% set items = state_attr(overdue_sensor, 'overdue_reminders') or [] %}
+                      {% set ns = namespace(count=0) %}
+                      {% for item in items %}
+                        {% set due = item.get('due_date') if item is mapping else none %}
+                        {% if due and ((as_timestamp(now()) - as_timestamp(due)) / 3600) >= critical_threshold_hours %}
+                          {% set ns.count = ns.count + 1 %}
+                        {% endif %}
+                      {% endfor %}
+                      {{ ns.count > 0 }}
+                sequence:
+                  - service: light.turn_on
+                    target: !input light_entity
+                    data:
+                      brightness: 255
+                      color_name: !input critical_light_color
+                      flash: short
+
+              - conditions:
+                  - condition: template
+                    value_template: >-
+                      {% set items = state_attr(overdue_sensor, 'overdue_reminders') or [] %}
+                      {% set ns = namespace(count=0) %}
+                      {% for item in items %}
+                        {% set due = item.get('due_date') if item is mapping else none %}
+                        {% if due %}
+                          {% set age_hours = (as_timestamp(now()) - as_timestamp(due)) / 3600 %}
+                          {% if age_hours >= urgent_threshold_hours and age_hours < critical_threshold_hours %}
+                            {% set ns.count = ns.count + 1 %}
+                          {% endif %}
+                        {% endif %}
+                      {% endfor %}
+                      {{ ns.count > 0 }}
+                sequence:
+                  - service: light.turn_on
+                    target: !input light_entity
+                    data:
+                      brightness: 220
+                      color_name: !input urgent_light_color
+
+              - conditions:
+                  - condition: template
+                    value_template: >-
+                      {% set items = state_attr(overdue_sensor, 'overdue_reminders') or [] %}
+                      {% set ns = namespace(count=0) %}
+                      {% for item in items %}
+                        {% set due = item.get('due_date') if item is mapping else none %}
+                        {% if due %}
+                          {% set age_hours = (as_timestamp(now()) - as_timestamp(due)) / 3600 %}
+                          {% if age_hours >= warning_threshold_hours and age_hours < urgent_threshold_hours %}
+                            {% set ns.count = ns.count + 1 %}
+                          {% endif %}
+                        {% endif %}
+                      {% endfor %}
+                      {{ ns.count > 0 }}
+                sequence:
+                  - service: light.turn_on
+                    target: !input light_entity
+                    data:
+                      brightness: 180
+                      color_name: !input warning_light_color
+
+              - conditions:
+                  - condition: template
+                    value_template: >-
+                      {% set items = state_attr(overdue_sensor, 'overdue_reminders') or [] %}
+                      {% set ns = namespace(count=0) %}
+                      {% for item in items %}
+                        {% set due = item.get('due_date') if item is mapping else none %}
+                        {% if due %}
+                          {% set age_hours = (as_timestamp(now()) - as_timestamp(due)) / 3600 %}
+                          {% if age_hours >= gentle_threshold_hours and age_hours < warning_threshold_hours %}
+                            {% set ns.count = ns.count + 1 %}
+                          {% endif %}
+                        {% endif %}
+                      {% endfor %}
+                      {{ ns.count > 0 }}
+                sequence:
+                  - service: light.turn_on
+                    target: !input light_entity
+                    data:
+                      brightness: 120
+                      color_name: !input gentle_light_color

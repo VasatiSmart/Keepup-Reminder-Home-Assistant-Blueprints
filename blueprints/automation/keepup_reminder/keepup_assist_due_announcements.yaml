@@ -1,0 +1,630 @@
+# =============================================================================
+# KEEPUP REMINDER - ASSIST ANNOUNCEMENTS BLUEPRINT
+# =============================================================================
+# 
+# WHAT THIS BLUEPRINT DOES:
+# - Announces reminders via Home Assistant Assist satellites when they're due
+# - Dynamically announces reminders based on configured people/tags
+# - Integrates with Assist (voice and conversation entities)
+# - Allows voice control via Assist ("complete reminder", "postpone X hours")
+# - Automatically clears announcements when reminders are completed
+#
+# FEATURES:
+# - Selective monitoring by person or tag (or all reminders)
+# - Natural language announcement of due reminders
+# - Integration with Assist satellites/speakers
+# - Voice control for reminder management
+# - Automatic cleanup when reminders are completed
+#
+# CUSTOMIZE:
+# - Choose which people's reminders to announce
+# - Choose which tags' reminders to announce
+# - Select Assist satellites/media players for announcements
+# - Set announcement message format
+#
+# HOW IT WORKS:
+# 1. KeepUp backend fires reminder_due event
+# 2. This blueprint listens for that event
+# 3. If person/tag matches filter, announces via Assist
+# 4. User can say "complete reminder" or "postpone 2 hours" to Assist
+# 5. Backend removes completed reminders automatically
+#
+# =============================================================================
+
+blueprint:
+  name: "KeepUp: Announce Due Reminders with Assist"
+  description: |
+    Announce reminders over Home Assistant assist satellites when they are due or updated. Notifications are automatically updated and cleared by the integration: when a reminder is completed, the integration clears the announcement; when a reminder is due or updated, the integration updates the announcement. Users can complete reminders or postpone them for custom hours by saying "complete reminder" or "postpone X hours" to their assist satellites. This automation runs in queued mode to prevent overlapping announcements.
+  domain: automation
+  source_url: "https://github.com/vasatismart/Keepup-Reminder-Home-Assistant-Blueprints/blob/main/blueprints/automation/keepup_reminder/keepup_assist_due_announcements.yaml"
+  homeassistant:
+    min_version: "2023.8.0"
+  input:
+    include_usage_tips:
+      name: "Include voice-command tips"
+      description: "Append reminders about the available voice commands to each announcement."
+      default: true
+      selector:
+        boolean: {}
+    person_names:
+      name: "Person Names"
+      description: "Names of people to monitor (comma-separated, leave empty for all reminders)"
+      default: ""
+      selector:
+        text: {}
+    tag_names:
+      name: "Tag Names"
+      description: "Names of tags to monitor (comma-separated, leave empty for all reminders)"
+      default: ""
+      selector:
+        text: {}
+    assist_satellites:
+      name: "Assist Satellites"
+      description: "Select the entity/entities for your Assist satellites to announce reminders."
+      selector:
+        target:
+          entity:
+            domain:
+              - media_player
+              - conversation
+    announcement_title:
+      name: "Announcement Title"
+      description: "Title for the announcement (supports [Person], [Tag], [Title] placeholders)"
+      default: "Reminder! [Title]"
+      selector:
+        text: {}
+    include_due_date:
+      name: "Include Due Date"
+      description: "Include the due date in the announcement message"
+      default: true
+      selector:
+        boolean: {}
+    include_priority:
+      name: "Include Priority"
+      description: "Include the priority in the announcement message"
+      default: true
+      selector:
+        boolean: {}
+    include_description:
+      name: "Include Description"
+      description: "Include the reminder description in the announcement message"
+      default: false
+      selector:
+        boolean: {}
+    date_format:
+      name: "Date Format"
+      description: "Format for displaying due dates (default: %b %d, %I:%M %p)"
+      default: "%b %d, %I:%M %p"
+      selector:
+        text: {}
+    timezone:
+      name: "Timezone"
+      description: "Timezone for displaying due dates. Examples: America/Chicago, America/New_York, Europe/London, Asia/Tokyo. Leave empty to use Home Assistant's configured timezone."
+      default: ""
+      selector:
+        text: {}
+    default_postpone_hours:
+      name: "Default Postpone Hours"
+      description: "Default number of hours to postpone when user says 'postpone' without specifying hours"
+      default: 1
+      selector:
+        number:
+          min: 1
+          max: 24
+          step: 1
+    notify_on_followup:
+      name: "Announce Follow-up Reminders"
+      description: "Announce when KeepUp emits a follow-up reminder event, in addition to the initial due announcement."
+      default: true
+      selector:
+        boolean: {}
+    condition_template:
+      name: "Condition Template"
+      description: "Use this to automate when the announcements should be made."
+      default: "{{ true }}"
+      selector:
+        text: {}
+
+mode: queued
+trigger:
+  - platform: event
+    event_type: keepup_reminder_reminder_due
+  - platform: event
+    event_type: keepup_reminder_reminder_followup
+  - platform: event
+    event_type: assist_command
+  - platform: event
+    event_type: keepup_reminder_reminder_completed
+
+variables:
+  include_usage_tips: !input include_usage_tips
+  person_names: !input person_names
+  tag_names: !input tag_names
+  include_priority: !input include_priority
+  include_due_date: !input include_due_date
+  include_description: !input include_description
+  announcement_title: !input announcement_title
+  date_format: !input date_format
+  timezone: !input timezone
+  default_postpone_hours: !input default_postpone_hours
+  assist_satellites: !input assist_satellites
+  notify_on_followup: !input notify_on_followup
+  voice_command_text: >-
+    {% set data = trigger.event.data if trigger.platform == 'event' and trigger.event else dict() %}
+    {{ data.get('command') or data.get('text') or data.get('sentence') or data.get('message') or '' }}
+  reminder_id: >-
+    {% if (trigger.event.event_type if trigger.platform == 'event' and trigger.event else '') in ['keepup_reminder_reminder_due','keepup_reminder_reminder_followup'] %}
+      {{ (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).id }}
+    {% elif (trigger.event.event_type if trigger.platform == 'event' and trigger.event else '') == 'keepup_reminder_reminder_updated' %}
+      {{ (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).id }}
+    {% elif (trigger.event.event_type if trigger.platform == 'event' and trigger.event else '') == 'keepup_reminder_reminder_followup' %}
+      {{ (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).id }}
+    {% elif (trigger.event.event_type if trigger.platform == 'event' and trigger.event else '') == 'keepup_reminder_reminder_completed' %}
+      {{ (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).id }}
+    {% elif (trigger.event.event_type if trigger.platform == 'event' and trigger.event else '') == 'assist_command' %}
+      {% set command = voice_command_text | lower %}
+      {% if 'complete reminder' in command %}
+        {% set words = command.split() %}
+        {% for word in words %}
+          {% if word == 'reminder' and loop.index0 + 1 < words | length %}
+            {{ words[loop.index0 + 1] }}
+          {% endif %}
+        {% endfor %}
+      {% elif 'postpone' in command %}
+        {% set words = command.split() %}
+        {% for word in words %}
+          {% if word == 'reminder' and loop.index0 + 1 < words | length %}
+            {{ words[loop.index0 + 1] }}
+          {% endif %}
+        {% endfor %}
+      {% else %}
+        unknown
+      {% endif %}
+    {% endif %}
+  expected_due_date: >-
+    {% if (trigger.event.event_type if trigger.platform == 'event' and trigger.event else '') == 'assist_command' %}
+      {% set words = voice_command_text.split() %}
+      {% for word in words %}
+        {% if word | lower == 'occurrence' and loop.index0 + 1 < words | length %}
+          {{ words[loop.index0 + 1] }}
+        {% endif %}
+      {% endfor %}
+    {% endif %}
+  # Extract postpone hours from command
+  postpone_hours: >-
+    {% if (trigger.event.event_type if trigger.platform == 'event' and trigger.event else '') == 'assist_command' %}
+      {% set command = voice_command_text | lower %}
+      {% if 'postpone' in command %}
+        {% set words = command.split() %}
+        {% for word in words %}
+          {% if word == 'hours' and loop.index0 > 0 %}
+            {% set hours = words[loop.index0 - 1] | int %}
+            {% if hours > 0 and hours <= 24 %}
+              {{ hours }}
+            {% else %}
+              {{ default_postpone_hours }}
+            {% endif %}
+          {% endif %}
+        {% endfor %}
+        {% if not postpone_hours %}
+          {{ default_postpone_hours }}
+        {% endif %}
+      {% else %}
+        {{ default_postpone_hours }}
+      {% endif %}
+    {% else %}
+      {{ default_postpone_hours }}
+    {% endif %}
+
+condition:
+  - condition: template
+    value_template: >-
+      {{ trigger.platform != 'event' or trigger.event.event_type != 'keepup_reminder_reminder_followup' or notify_on_followup }}
+  - condition: template
+    value_template: !input condition_template
+  - condition: template
+    value_template: >-
+      {% if (trigger.event.event_type if trigger.platform == 'event' and trigger.event else '') in ['keepup_reminder_reminder_due','keepup_reminder_reminder_followup'] %}
+        {% set person_filter = person_names.strip() != '' %}
+        {% set tag_filter = tag_names.strip() != '' %}
+        {% set ns = namespace(person_match=false, tag_match=false) %}
+        
+        {# Check if event data has person_names and tag_names #}
+        {% set event_has_persons = (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).person_names is defined and (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).person_names | length > 0 %}
+        {% set event_has_tags = (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).tag_names is defined and (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).tag_names | length > 0 %}
+
+        {% if not person_filter and not tag_filter %}
+          true
+        {% elif person_filter and tag_filter %}
+          {% if event_has_persons and event_has_tags %}
+            {% set person_list = person_names.split(',') | map('trim') | list %}
+            {% set tag_list = tag_names.split(',') | map('trim') | list %}
+            
+            {# Match by person name with namespace #}
+            {% for person in person_list %}
+              {% for event_person in (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).person_names %}
+                {% if person.lower() == event_person.lower() %}
+                  {% set ns.person_match = true %}
+                {% endif %}
+              {% endfor %}
+            {% endfor %}
+            
+            {# Match by tag name with namespace #}
+            {% for tag in tag_list %}
+              {% for event_tag in (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).tag_names %}
+                {% if tag.lower() == event_tag.lower() %}
+                  {% set ns.tag_match = true %}
+                {% endif %}
+              {% endfor %}
+            {% endfor %}
+            
+            {{ ns.person_match and ns.tag_match }}
+          {% else %}
+            false
+          {% endif %}
+        {% elif person_filter %}
+          {% if event_has_persons %}
+            {% set person_list = person_names.split(',') | map('trim') | list %}
+            
+            {# Match by person name with namespace #}
+            {% for person in person_list %}
+              {% for event_person in (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).person_names %}
+                {% if person.lower() == event_person.lower() %}
+                  {% set ns.person_match = true %}
+                {% endif %}
+              {% endfor %}
+            {% endfor %}
+            
+            {{ ns.person_match }}
+          {% else %}
+            false
+          {% endif %}
+        {% elif tag_filter %}
+          {% if event_has_tags %}
+            {% set tag_list = tag_names.split(',') | map('trim') | list %}
+            
+            {# Match by tag name with namespace #}
+            {% for tag in tag_list %}
+              {% for event_tag in (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).tag_names %}
+                {% if tag.lower() == event_tag.lower() %}
+                  {% set ns.tag_match = true %}
+                {% endif %}
+              {% endfor %}
+            {% endfor %}
+            
+            {{ ns.tag_match }}
+          {% else %}
+            false
+          {% endif %}
+        {% else %}
+          false
+        {% endif %}
+      {% elif (trigger.event.event_type if trigger.platform == 'event' and trigger.event else '') in ['keepup_reminder_reminder_updated','keepup_reminder_reminder_followup'] %}
+        {# Only process if reminder matches filters - will update existing announcement if it exists #}
+        {% set person_filter = person_names.strip() != '' %}
+        {% set tag_filter = tag_names.strip() != '' %}
+        {% set ns = namespace(person_match=false, tag_match=false) %}
+        
+        {# Check if event data has person_names and tag_names #}
+        {% set event_has_persons = (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).person_names is defined and (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).person_names | length > 0 %}
+        {% set event_has_tags = (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).tag_names is defined and (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).tag_names | length > 0 %}
+        
+        {% if not person_filter and not tag_filter %}
+          true
+        {% elif person_filter and tag_filter %}
+          {% if event_has_persons and event_has_tags %}
+            {% set person_list = person_names.split(',') | map('trim') | list %}
+            {% set tag_list = tag_names.split(',') | map('trim') | list %}
+            
+            {# Match by person name with namespace #}
+            {% for person in person_list %}
+              {% for event_person in (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).person_names %}
+                {% if person.lower() == event_person.lower() %}
+                  {% set ns.person_match = true %}
+                {% endif %}
+              {% endfor %}
+            {% endfor %}
+            
+            {# Match by tag name with namespace #}
+            {% for tag in tag_list %}
+              {% for event_tag in (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).tag_names %}
+                {% if tag.lower() == event_tag.lower() %}
+                  {% set ns.tag_match = true %}
+                {% endif %}
+              {% endfor %}
+            {% endfor %}
+            
+            {{ ns.person_match and ns.tag_match }}
+          {% else %}
+            false
+          {% endif %}
+        {% elif person_filter %}
+          {% if event_has_persons %}
+            {% set person_list = person_names.split(',') | map('trim') | list %}
+            
+            {# Match by person name with namespace #}
+            {% for person in person_list %}
+              {% for event_person in (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).person_names %}
+                {% if person.lower() == event_person.lower() %}
+                  {% set ns.person_match = true %}
+                {% endif %}
+              {% endfor %}
+            {% endfor %}
+            
+            {{ ns.person_match }}
+          {% else %}
+            false
+          {% endif %}
+        {% elif tag_filter %}
+          {% if event_has_tags %}
+            {% set tag_list = tag_names.split(',') | map('trim') | list %}
+            
+            {# Match by tag name with namespace #}
+            {% for tag in tag_list %}
+              {% for event_tag in (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).tag_names %}
+                {% if tag.lower() == event_tag.lower() %}
+                  {% set ns.tag_match = true %}
+                {% endif %}
+              {% endfor %}
+            {% endfor %}
+            
+            {{ ns.tag_match }}
+          {% else %}
+            false
+          {% endif %}
+        {% else %}
+          false
+        {% endif %}
+      {% elif (trigger.event.event_type if trigger.platform == 'event' and trigger.event else '') == 'assist_command' %}
+        {% set command = voice_command_text | lower %}
+        {{ 'complete reminder' in command or 'postpone' in command }}
+      {% elif (trigger.event.event_type if trigger.platform == 'event' and trigger.event else '') == 'keepup_reminder_reminder_completed' %}
+        {# Only process if reminder matches filters - announcements can't be "cleared" but we won't announce #}
+        {% set person_filter = person_names.strip() != '' %}
+        {% set tag_filter = tag_names.strip() != '' %}
+        {% set ns = namespace(person_match=false, tag_match=false) %}
+        
+        {# Check if event data has person_names and tag_names #}
+        {% set event_has_persons = (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).person_names is defined and (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).person_names | length > 0 %}
+        {% set event_has_tags = (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).tag_names is defined and (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).tag_names | length > 0 %}
+        
+        {% if not person_filter and not tag_filter %}
+          true
+        {% elif person_filter and tag_filter %}
+          {% if event_has_persons and event_has_tags %}
+            {% set person_list = person_names.split(',') | map('trim') | list %}
+            {% set tag_list = tag_names.split(',') | map('trim') | list %}
+            
+            {# Match by person name with namespace #}
+            {% for person in person_list %}
+              {% for event_person in (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).person_names %}
+                {% if person.lower() == event_person.lower() %}
+                  {% set ns.person_match = true %}
+                {% endif %}
+              {% endfor %}
+            {% endfor %}
+            
+            {# Match by tag name with namespace #}
+            {% for tag in tag_list %}
+              {% for event_tag in (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).tag_names %}
+                {% if tag.lower() == event_tag.lower() %}
+                  {% set ns.tag_match = true %}
+                {% endif %}
+              {% endfor %}
+            {% endfor %}
+            
+            {{ ns.person_match and ns.tag_match }}
+          {% else %}
+            false
+          {% endif %}
+        {% elif person_filter %}
+          {% if event_has_persons %}
+            {% set person_list = person_names.split(',') | map('trim') | list %}
+            
+            {# Match by person name with namespace #}
+            {% for person in person_list %}
+              {% for event_person in (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).person_names %}
+                {% if person.lower() == event_person.lower() %}
+                  {% set ns.person_match = true %}
+                {% endif %}
+              {% endfor %}
+            {% endfor %}
+            
+            {{ ns.person_match }}
+          {% else %}
+            false
+          {% endif %}
+        {% elif tag_filter %}
+          {% if event_has_tags %}
+            {% set tag_list = tag_names.split(',') | map('trim') | list %}
+            
+            {# Match by tag name with namespace #}
+            {% for tag in tag_list %}
+              {% for event_tag in (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).tag_names %}
+                {% if tag.lower() == event_tag.lower() %}
+                  {% set ns.tag_match = true %}
+                {% endif %}
+              {% endfor %}
+            {% endfor %}
+            
+            {{ ns.tag_match }}
+          {% else %}
+            false
+          {% endif %}
+        {% else %}
+          false
+        {% endif %}
+      {% else %}
+        false
+      {% endif %}
+
+action:
+  - choose:
+      - conditions:
+          - condition: template
+            value_template: "{{ (trigger.event.event_type if trigger.platform == 'event' and trigger.event else '') in ['keepup_reminder_reminder_due','keepup_reminder_reminder_followup'] }}"
+        sequence:
+          # Small delay to ensure backend state is updated before announcing
+          - delay:
+              seconds: 3
+          - service: keepup_reminder.format_datetime
+            data:
+              datetime: "{{ trigger.event.data.get('due_date', '') }}"
+              date_format: "{{ date_format }}"
+              timezone: "{{ timezone }}"
+            response_variable: formatted_date_result
+          - service: assist_satellite.announce
+            target: !input assist_satellites
+            data:
+              message: >-
+                {% if announcement_title %}
+                  {% set title = announcement_title %}
+                  {% if person_names.strip() != '' %}
+                    {% set person_list = person_names.split(',') | map('trim') | list %}
+                    {% set title = title | replace('[Person]', person_list[0]) %}
+                  {% endif %}
+                  {% if tag_names.strip() != '' %}
+                    {% set tag_list = tag_names.split(',') | map('trim') | list %}
+                    {% set title = title | replace('[Tag]', tag_list[0]) %}
+                  {% endif %}
+                  {% set title = title | replace('[Title]', (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).title) %}
+                  {{ title }}
+                {% else %}
+                  {% if person_names.strip() != '' and tag_names.strip() != '' %}
+                    {% set person_list = person_names.split(',') | map('trim') | list %}
+                    {% set tag_list = tag_names.split(',') | map('trim') | list %}
+                    Reminder for {{ person_list[0] }} ({{ tag_list[0] }}): {{ (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).title }}
+                  {% elif person_names.strip() != '' %}
+                    {% set person_list = person_names.split(',') | map('trim') | list %}
+                    Reminder for {{ person_list[0] }}: {{ (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).title }}
+                  {% elif tag_names.strip() != '' %}
+                    {% set tag_list = tag_names.split(',') | map('trim') | list %}
+                    Reminder - {{ tag_list[0] }}: {{ (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).title }}
+                  {% else %}
+                    {{ (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).title }}
+                  {% endif %}
+                {% endif %}
+                
+                {% set message = "" %}
+                {% if include_priority and (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).priority %}
+                  {% set message = message + " Priority: " + (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).priority %}
+                {% endif %}
+                {% if include_due_date and (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).get('due_date') %}
+                  {% if formatted_date_result is defined and formatted_date_result.get('formatted_date') %}
+                    {% set message = message + " Due: " + formatted_date_result.get('formatted_date') %}
+                  {% else %}
+                    {% set message = message + " Due: " + (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).due_date %}
+                  {% endif %}
+                {% endif %}
+                {% if include_description and (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).description %}
+                  {% set message = message + " " + (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).description %}
+                {% endif %}
+                {% if (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).get('status') == 'overdue' %}
+                  {% set message = message + " OVERDUE" %}
+                {% endif %}
+                
+                {{ message }}
+                
+                {% if include_usage_tips %} Say "complete reminder {{ (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).id }} occurrence {{ (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).due_date }}" to mark this occurrence complete, or "postpone reminder {{ (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).id }} X hours" to postpone.{% endif %}
+      - conditions:
+          - condition: template
+            value_template: "{{ (trigger.event.event_type if trigger.platform == 'event' and trigger.event else '') in ['keepup_reminder_reminder_updated','keepup_reminder_reminder_followup'] }}"
+        sequence:
+          # Only announce update if reminder is still due (not completed)
+          # If completed, condition already returns false so this won't run
+          - service: keepup_reminder.format_datetime
+            data:
+              datetime: "{{ trigger.event.data.get('due_date', '') }}"
+              date_format: "{{ date_format }}"
+              timezone: "{{ timezone }}"
+            response_variable: formatted_date_result
+          - service: assist_satellite.announce
+            target: !input assist_satellites
+            data:
+              message: >-
+                {% if announcement_title %}
+                  {% set title = announcement_title %}
+                  {% if person_names.strip() != '' %}
+                    {% set person_list = person_names.split(',') | map('trim') | list %}
+                    {% set title = title | replace('[Person]', person_list[0]) %}
+                  {% endif %}
+                  {% if tag_names.strip() != '' %}
+                    {% set tag_list = tag_names.split(',') | map('trim') | list %}
+                    {% set title = title | replace('[Tag]', tag_list[0]) %}
+                  {% endif %}
+                  {% set title = title | replace('[Title]', (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).title) %}
+                  {{ title }}
+                {% else %}
+                  {% if person_names.strip() != '' and tag_names.strip() != '' %}
+                    {% set person_list = person_names.split(',') | map('trim') | list %}
+                    {% set tag_list = tag_names.split(',') | map('trim') | list %}
+                    Reminder for {{ person_list[0] }} ({{ tag_list[0] }}): {{ (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).title }}
+                  {% elif person_names.strip() != '' %}
+                    {% set person_list = person_names.split(',') | map('trim') | list %}
+                    Reminder for {{ person_list[0] }}: {{ (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).title }}
+                  {% elif tag_names.strip() != '' %}
+                    {% set tag_list = tag_names.split(',') | map('trim') | list %}
+                    Reminder - {{ tag_list[0] }}: {{ (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).title }}
+                  {% else %}
+                    {{ (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).title }}
+                  {% endif %}
+                {% endif %}
+                
+                {% set message = "" %}
+                {% if include_priority and (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).priority %}
+                  {% set message = message + " Priority: " + (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).priority %}
+                {% endif %}
+                {% if include_due_date and (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).get('due_date') %}
+                  {% if formatted_date_result is defined and formatted_date_result.get('formatted_date') %}
+                    {% set message = message + " Due: " + formatted_date_result.get('formatted_date') %}
+                  {% else %}
+                    {% set message = message + " Due: " + (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).due_date %}
+                  {% endif %}
+                {% endif %}
+                {% if include_description and (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).description %}
+                  {% set message = message + " " + (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).description %}
+                {% endif %}
+                {% if (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).get('status') == 'overdue' %}
+                  {% set message = message + " OVERDUE" %}
+                {% endif %}
+                
+                {{ message }}
+                
+                {% if include_usage_tips %} Say "complete reminder {{ (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).id }} occurrence {{ (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).due_date }}" to mark this occurrence complete, or "postpone reminder {{ (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).id }} X hours" to postpone.{% endif %}
+      - conditions:
+          - condition: template
+            value_template: "{{ (trigger.event.event_type if trigger.platform == 'event' and trigger.event else '') == 'assist_command' and 'complete reminder' in (voice_command_text | lower) and expected_due_date != '' }}"
+        sequence:
+          - service: keepup_reminder.manage_reminder
+            data:
+              id: "{{ reminder_id | int }}"
+              action: "complete"
+              expected_due_date: "{{ expected_due_date }}"
+          - set_conversation_response: "Reminder {{ reminder_id }} marked as complete."
+          # Confirm completion via assist
+          - service: assist_satellite.announce
+            target: !input assist_satellites
+            data:
+              message: "Reminder {{ reminder_id }} marked as complete."
+      - conditions:
+          - condition: template
+            value_template: "{{ (trigger.event.event_type if trigger.platform == 'event' and trigger.event else '') == 'assist_command' and 'postpone' in (voice_command_text | lower) }}"
+        sequence:
+          - service: keepup_reminder.manage_reminder
+            data:
+              id: "{{ reminder_id | int }}"
+              action: "postpone"
+              postpone_hours: "{{ postpone_hours | int }}"
+          - set_conversation_response: "Reminder {{ reminder_id }} postponed for {{ postpone_hours }} hours."
+          # Confirm postponement via assist
+          - service: assist_satellite.announce
+            target: !input assist_satellites
+            data:
+              message: "Reminder {{ reminder_id }} postponed for {{ postpone_hours }} hours."
+      # Handle completed event directly (e.g., if integration fires it)
+      - conditions:
+          - condition: template
+            value_template: "{{ (trigger.event.event_type if trigger.platform == 'event' and trigger.event else '') == 'keepup_reminder_reminder_completed' }}"
+        sequence:
+          # Don't announce completion - just silently handle it.
+          - stop: "Completed reminder handled silently."

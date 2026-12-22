@@ -1,0 +1,230 @@
+# =============================================================================
+# KEEPUP REMINDER - IMPORT EVENTS FROM A HOME ASSISTANT CALENDAR
+# =============================================================================
+# Periodically reads upcoming events from one calendar entity and upserts them
+# into KeepUp. The source calendar plus stable event UID/ID is the deduplication key.
+# Events without a provider-supplied stable identifier are skipped rather than
+# assigned a mutable start/end/title/location-based identity.
+
+blueprint:
+  name: "KeepUp: Import Calendar Events"
+  description: |
+    Import upcoming events from a selected Home Assistant calendar into KeepUp.
+    Imported reminders can receive fixed KeepUp tags and people. Use the Google
+    Calendar integration, or another source whose `calendar.get_events` response
+    includes stable `uid` values and `recurrence_id` for recurring instances.
+    Repeated scans update the same source event; each recurring occurrence is
+    imported separately. Events without a stable identifier are skipped, and
+    reconciliation is disabled for that scan to avoid completing a reminder
+    merely because its calendar event moved or was renamed.
+
+    Enter existing KeepUp tag/person names or numeric IDs as comma-separated
+    text. Unknown names stop that event from importing so assignments are never
+    silently lost.
+  domain: automation
+  source_url: "https://github.com/vasatismart/Keepup-Reminder-Home-Assistant-Blueprints/blob/main/blueprints/automation/keepup_reminder/keepup_calendar_event_import.yaml"
+  homeassistant:
+    min_version: "2024.6.0"
+  input:
+    source_calendar:
+      name: "Source calendar"
+      description: "The Home Assistant calendar entity to import from."
+      selector:
+        entity:
+          domain: calendar
+
+    tag_ids:
+      name: "KeepUp tags"
+      description: "Existing KeepUp tag names or IDs, separated by commas."
+      default: ""
+      selector:
+        text: {}
+
+    person_ids:
+      name: "KeepUp people"
+      description: "Existing KeepUp person names or IDs, separated by commas."
+      default: ""
+      selector:
+        text: {}
+
+    priority:
+      name: "Imported reminder priority"
+      default: "normal"
+      selector:
+        select:
+          options:
+            - low
+            - normal
+            - high
+
+    lookahead_hours:
+      name: "Import window"
+      description: "How many hours ahead to read from the source calendar."
+      default: 168
+      selector:
+        number:
+          min: 1
+          max: 744
+          step: 1
+          unit_of_measurement: hours
+          mode: box
+
+    scan_interval:
+      name: "Scan interval"
+      description: "How often KeepUp checks the source calendar."
+      default: "/15"
+      selector:
+        select:
+          options:
+            - label: "Every 5 minutes"
+              value: "/5"
+            - label: "Every 15 minutes"
+              value: "/15"
+            - label: "Every 30 minutes"
+              value: "/30"
+            - label: "Every hour"
+              value: "0"
+
+    reminder_offset_minutes:
+      name: "Reminder offset"
+      description: "Make the KeepUp reminder due this many minutes before the event starts."
+      default: 0
+      selector:
+        number:
+          min: 0
+          max: 10080
+          step: 1
+          unit_of_measurement: minutes
+          mode: box
+
+    all_day_time:
+      name: "All-day event time"
+      description: "Time to use for all-day calendar events."
+      default: "09:00:00"
+      selector:
+        time: {}
+
+mode: single
+max_exceeded: silent
+
+trigger:
+  - platform: homeassistant
+    event: start
+  - platform: time_pattern
+    minutes: !input scan_interval
+
+variables:
+  source_calendar: !input source_calendar
+  configured_tags: !input tag_ids
+  configured_people: !input person_ids
+  configured_priority: !input priority
+  lookahead_hours: !input lookahead_hours
+  offset_minutes: !input reminder_offset_minutes
+  all_day_time: !input all_day_time
+
+  # Reconcile only imports whose due dates fall in the event scan window,
+  # expanded backward by the configured reminder offset.
+  reconciliation_start: >-
+    {{ (now() - timedelta(minutes=offset_minutes | int)).isoformat() }}
+  reconciliation_end: >-
+    {{ (now() + timedelta(hours=lookahead_hours | int)
+        - timedelta(minutes=offset_minutes | int)).isoformat() }}
+
+action:
+  - service: calendar.get_events
+    target:
+      entity_id: !input source_calendar
+    data:
+      start_date_time: "{{ now().isoformat() }}"
+      end_date_time: "{{ (now() + timedelta(hours=lookahead_hours | int)).isoformat() }}"
+    response_variable: calendar_response
+
+  - variables:
+      upcoming_events: >-
+        {{ calendar_response.get(source_calendar, {}).get('events', []) }}
+      calendar_event_ids: >-
+        {% set ns = namespace(ids=[]) %}
+        {% for event in calendar_response.get(source_calendar, {}).get('events', []) %}
+          {% if event.get('summary', '') | trim != '' and event.get('start', '') | trim != '' %}
+            {% set uid = event.get('uid') or event.get('id') %}
+            {% set recurrence_id = event.get('recurrence_id') or event.get('recurrence-id') %}
+            {% if uid %}
+              {% set event_id = (uid ~ '::occ::' ~ recurrence_id) if recurrence_id else uid %}
+              {% set ns.ids = ns.ids + [event_id | string] %}
+            {% endif %}
+          {% endif %}
+        {% endfor %}
+        {{ ns.ids | to_json }}
+      has_unidentifiable_events: >-
+        {% set ns = namespace(value=false) %}
+        {% for event in calendar_response.get(source_calendar, {}).get('events', []) %}
+          {% if not (event.get('uid') or event.get('id')) %}
+            {% set ns.value = true %}
+          {% endif %}
+        {% endfor %}
+        {{ ns.value }}
+
+  - repeat:
+      for_each: "{{ upcoming_events }}"
+      sequence:
+        - variables:
+            calendar_event: "{{ repeat.item }}"
+            event_start: "{{ repeat.item.get('start', '') }}"
+            is_all_day: "{{ (repeat.item.get('start', '') | string | length) == 10 }}"
+            effective_start: >-
+              {% if is_all_day | bool %}
+                {{ as_timestamp(repeat.item.get('start') ~ ' ' ~ all_day_time) }}
+              {% else %}
+                {{ as_timestamp(repeat.item.get('start')) }}
+              {% endif %}
+            imported_due_date: >-
+              {{ (effective_start | float - (offset_minutes | int * 60))
+                 | timestamp_utc }}
+            source_event_id: >-
+              {% set uid = repeat.item.get('uid') or repeat.item.get('id') %}
+              {% set recurrence_id = repeat.item.get('recurrence_id') or repeat.item.get('recurrence-id') %}
+              {{ (uid ~ '::occ::' ~ recurrence_id) if uid and recurrence_id else uid }}
+            imported_description: >-
+              {% set description = repeat.item.get('description', '') | trim %}
+              {% set location = repeat.item.get('location', '') | trim %}
+              {% if description and location %}
+                {{ description ~ '\nLocation: ' ~ location }}
+              {% elif location %}
+                {{ 'Location: ' ~ location }}
+              {% else %}
+                {{ description }}
+              {% endif %}
+
+        - choose:
+            - conditions:
+                - condition: template
+                  value_template: >-
+                    {{ calendar_event.get('summary', '') | trim != ''
+                       and event_start | trim != ''
+                       and ((calendar_event.get('uid') or calendar_event.get('id') or '') | string | trim | length) > 0 }}
+              sequence:
+                - service: keepup_reminder.import_calendar_event
+                  continue_on_error: true
+                  data:
+                    external_source: "{{ source_calendar }}"
+                    external_id: "{{ source_event_id }}"
+                    title: "{{ calendar_event.get('summary') | trim }}"
+                    due_date: "{{ imported_due_date }}"
+                    description: "{{ imported_description }}"
+                    priority: "{{ configured_priority }}"
+                    tag_ids: "{{ configured_tags }}"
+                    person_ids: "{{ configured_people }}"
+
+  # Never reconcile a partial identity set: an event without a stable UID/ID
+  # could otherwise make its existing KeepUp reminder look absent and complete it.
+  - condition: template
+    value_template: "{{ not (has_unidentifiable_events | bool) }}"
+
+  # The calendar service succeeded and every importable event had a stable ID,
+  # so missing owned reminders in this scan window can be safely completed.
+  - service: keepup_reminder.reconcile_calendar_events
+    data:
+      external_source: "{{ source_calendar }}"
+      external_ids: "{{ calendar_event_ids }}"
+      window_start: "{{ reconciliation_start }}"
+      window_end: "{{ reconciliation_end }}"

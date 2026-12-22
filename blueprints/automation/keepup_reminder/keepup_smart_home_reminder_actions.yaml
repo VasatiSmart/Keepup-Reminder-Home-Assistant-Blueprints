@@ -1,0 +1,170 @@
+# =============================================================================
+# KEEPUP REMINDER - SMART HOME INTEGRATION BLUEPRINT
+# =============================================================================
+# 
+# WHAT THIS BLUEPRINT DOES:
+# - Controls smart home devices when reminders are due
+# - Matches reminders based on keywords in the title
+# - Triggers light color/brightness changes
+# - Triggers text-to-speech announcements
+# - Supports complex automations (e.g., medication reminders trigger bedroom light)
+#
+# FEATURES:
+# - Keyword matching: Look for specific words in reminder titles
+# - Light control: Change color, brightness, turn on/off
+# - TTS announcements: Speak the reminder or custom message
+# - Multiple actions: Combine light control and TTS
+# - Timeout: Stop effects after specified duration
+#
+# EXAMPLE AUTOMATIONS:
+# 1. "Medication reminder" -> Turn on bedroom light, say "Time for medication"
+# 2. "Meeting reminder" -> Flash office light yellow
+# 3. "Bedtime reminder" -> Dim lights, say "Time to sleep"
+#
+# SETUP INSTRUCTIONS:
+# 1. Create an automation from this blueprint
+# 2. Enter keywords to match (e.g., "medication", "meeting", "work")
+# 3. Select light entity and set color/brightness
+# 4. Select TTS service and message (optional)
+# 5. Set notification timeout (how long to keep effects active)
+# 6. Enable to start controlling smart home devices
+#
+# =============================================================================
+
+blueprint:
+  name: "KeepUp: Smart-Home Actions for Reminders"
+  description: "Control smart home devices when reminders are due (lights, TTS, etc.)"
+  domain: automation
+  source_url: "https://github.com/vasatismart/Keepup-Reminder-Home-Assistant-Blueprints/blob/main/blueprints/automation/keepup_reminder/keepup_smart_home_reminder_actions.yaml"
+  homeassistant:
+    min_version: "2023.8.0"
+  input:
+    phone_notification_group:
+      name: "Phone Notification Group"
+      description: "Visual group for notifications on the phone. This is not a recipient group; recipients are selected with Device to notify."
+      default: "keepup"
+      selector:
+        text: {}
+    phone_notification_channel:
+      name: "Phone Notification Channel"
+      description: "Android notification-settings category for these alerts. Android lets you configure sound and other behavior per channel; iOS does not use Android channels."
+      default: "Reminder"
+      selector:
+        text: {}
+    reminder_keywords:
+      name: "Reminder Keywords"
+      description: "Keywords to match in reminder titles (e.g., 'medication', 'work', 'bedtime'). Leave empty to match all reminders."
+      default: ""
+      selector:
+        text: {}
+    light_entity:
+      name: "Light Entity"
+      description: "Optional light target to control when a reminder is due. Leave unselected to disable light actions."
+      default: {}
+      selector:
+        target:
+          entity:
+            domain: light
+    light_color:
+      name: "Light Color"
+      description: "Color for the light when alert triggers (e.g., 'red', 'blue', 'yellow')"
+      default: "red"
+      selector:
+        text: {}
+    light_brightness:
+      name: "Light Brightness"
+      description: "Brightness level for the light (0-255, where 255 is maximum)"
+      default: 255
+      selector:
+        number:
+          min: 0
+          max: 255
+          step: 1
+    tts_service:
+      name: "TTS Service"
+      description: "Text-to-speech service to use (e.g., tts.cloud_say). Leave empty to disable TTS."
+      default: ""
+      selector:
+        text: {}
+    tts_message:
+      name: "TTS Message"
+      description: "Message to speak (leave empty to use reminder title as message)"
+      default: ""
+      selector:
+        text: {}
+    notify_device:
+      name: "Device to notify"
+      description: "Device needs to run the official Home Assistant app to receive notifications."
+      selector:
+        device:
+          filter:
+            integration: mobile_app
+    only_after_sunset:
+      name: "Only After Sunset"
+      description: "Only trigger lights after sunset"
+      default: false
+      selector:
+        boolean: {}
+    # NEW: Conditional template input that defaults to true
+    condition_template:
+      name: "Condition Template"
+      description: "Home Assistant template that determines if this automation should run. Examples: '{{ true }}' to always run, '{{ states('sensor.keepup_due_today') > 0 }}' to only run when there are reminders, or '{{ is_state('input_boolean.work_mode', 'on') }}' to only run during work mode"
+      default: "{{ true }}"
+      selector:
+        text: {}
+
+trigger:
+  platform: event
+  event_type: keepup_reminder_reminder_due
+
+variables:
+  reminder_keywords: !input reminder_keywords
+  light_entity: !input light_entity
+  tts_service: !input tts_service
+  tts_message: !input tts_message
+  only_after_sunset: !input only_after_sunset
+
+condition:
+  - condition: template
+    value_template: "{{ reminder_keywords.lower() in trigger.event.data.title.lower() }}"
+
+action:
+  # Gate the independent channels, then execute them in parallel.
+  - choose:
+      - conditions:
+          - condition: template
+            value_template: !input condition_template
+        sequence:
+          - parallel:
+              - sequence:
+                  - if:
+                      - condition: template
+                        value_template: "{{ light_entity | length > 0 and (not only_after_sunset or is_state('sun.sun', 'below_horizon')) }}"
+                    then:
+                      - service: light.turn_on
+                        target: !input light_entity
+                        data:
+                          brightness: !input light_brightness
+                          color_name: !input light_color
+              - sequence:
+                  - if:
+                      - condition: template
+                        value_template: "{{ tts_service != '' }}"
+                    then:
+                      - service: "{{ tts_service }}"
+                        data:
+                          message: >-
+                            {% if tts_message | trim %}
+                              {{ tts_message | trim }}
+                            {% else %}
+                              {{ trigger.event.data.title }} is due now
+                            {% endif %}
+              - sequence:
+                  - domain: mobile_app
+                    type: notify
+                    device_id: !input notify_device
+                    title: "Smart Home Reminder"
+                    message: "{{ trigger.event.data.title }} is due now!"
+                    data:
+                      channel: !input phone_notification_channel
+                      group: !input phone_notification_group

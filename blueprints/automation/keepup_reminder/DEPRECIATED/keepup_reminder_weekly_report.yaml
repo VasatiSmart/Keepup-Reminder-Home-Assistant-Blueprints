@@ -1,0 +1,154 @@
+# =============================================================================
+# KEEPUP REMINDER - WEEKLY REPORT BLUEPRINT
+# =============================================================================
+# 
+# WHAT THIS BLUEPRINT DOES:
+# - Sends weekly summary reports about your reminders
+# - Displays reminder statistics (due this week, overdue, high priority)
+# - Shows completion rates and productivity metrics
+# - Allows optional additional updates mid-week
+# - Only sends notifications when conditions are met (optional)
+#
+# SETUP INSTRUCTIONS:
+# 1. In Home Assistant, go to Settings > Automations & Scenes > Blueprints
+# 2. Import this blueprint
+# 3. Create an automation from the blueprint
+# 4. Select:
+#    - Device to send notifications to (must have Home Assistant app)
+#    - Notification day (which day of the week)
+#    - Notification time (what time on that day)
+#    - Include options (what details to show)
+#    - Additional update days (optional mid-week reports)
+#    - Condition template (when to send, defaults to always)
+#
+# CUSTOMIZATION EXAMPLES:
+# Condition: '{{ states("sensor.keepup_due_this_week") | int > 0 }}'
+#   -> Only sends when there are reminders due this week
+#
+# Condition: '{{ is_state("input_boolean.report_enabled", "on") }}'
+#   -> Only sends when a toggle switch is enabled
+#
+# =============================================================================
+
+blueprint:
+  name: "KeepUp Reminder - Weekly Report"
+  description: "Send weekly summaries of reminders with options for multiple updates"
+  domain: automation
+  source_url: "https://github.com/vasatismart/Keepup-Reminder-Home-Assistant-Blueprints/blob/main/blueprints/automation/keepup_reminder/DEPRECIATED/keepup_reminder_weekly_report.yaml"
+  homeassistant:
+    min_version: "2023.8.0"
+  input:
+    phone_notification_group:
+      name: "Phone Notification Group"
+      description: "Visual group for notifications on the phone. This is not a recipient group; recipients are selected with Device to notify."
+      default: "keepup"
+      selector:
+        text: {}
+    phone_notification_channel:
+      name: "Phone Notification Channel"
+      description: "Android notification-settings category for these alerts. Android lets you configure sound and other behavior per channel; iOS does not use Android channels."
+      default: "Reminder"
+      selector:
+        text: {}
+    notify_device:
+      name: "Device to notify"
+      description: "Device needs to run the official Home Assistant app to receive notifications."
+      selector:
+        device:
+          filter:
+            integration: mobile_app
+    notification_time:
+      name: "Notification Time"
+      description: "Time to send the weekly report (e.g., 09:00:00 for 9 AM)"
+      default: "09:00:00"
+      selector:
+        time: {}
+    notification_day:
+      name: "Notification Day"
+      description: "Day of the week to send the report"
+      default: "mon"
+      selector:
+        select:
+          options:
+            - mon
+            - tue
+            - wed
+            - thu
+            - fri
+            - sat
+            - sun
+    include_completion_rate:
+      name: "Include Completion Rate"
+      description: "Include completion rate statistics in the report"
+      default: true
+      selector:
+        boolean: {}
+    include_productivity_tips:
+      name: "Include Productivity Tips"
+      description: "Include helpful productivity tips based on your reminder data"
+      default: true
+      selector:
+        boolean: {}
+    enable_updates:
+      name: "Enable Updates"
+      description: "Send additional updates throughout the week (not just the main day)"
+      default: false
+      selector:
+        boolean: {}
+    update_days:
+      name: "Update Days"
+      description: "Additional days to send updates (comma-separated, e.g., 'wed, fri')"
+      default: "wed, fri"
+      selector:
+        text: {}
+    update_time:
+      name: "Update Time"
+      description: "Time for additional updates during the week"
+      default: "18:00:00"
+      selector:
+        time: {}
+    # Conditional template input that controls when this automation runs
+    condition_template:
+      name: "Condition Template"
+      description: "Home Assistant template that determines if this automation should run. Examples: '{{ true }}' to always run, '{{ states('sensor.keepup_due_this_week') > 0 }}' to only run when there are reminders, or '{{ is_state('input_boolean.work_mode', 'on') }}' to only run during work mode"
+      default: "{{ true }}"
+      selector:
+        text: {}
+
+# =============================================================================
+# TRIGGER: When to run this automation
+# =============================================================================
+# Triggers on the specified day of the week at the specified time
+trigger:
+  platform: time
+  at: !input notification_time
+
+# =============================================================================
+# CONDITION: Additional requirement (specific day of week)
+# =============================================================================
+# Only trigger on the selected day of the week
+condition:
+  - condition: time
+    weekday:
+      - !input notification_day
+
+# =============================================================================
+# ACTION: What to do when triggered
+# =============================================================================
+action:
+  # Check the condition template before proceeding
+  # If condition is false, the automation skips execution
+  - choose:
+      - conditions:
+          - condition: template
+            value_template: !input condition_template
+        sequence:
+          # Send mobile notification with weekly reminder report
+          - domain: mobile_app
+            type: notify
+            device_id: !input notify_device
+            title: "📊 Weekly Reminder Report"
+            message: "This week you have: {{ states('sensor.keepup_due_this_week') }} reminders due this week, {{ states('sensor.keepup_overdue_reminders') }} overdue reminders, {{ states('sensor.keepup_high_priority') }} high priority reminders, {{ states('sensor.keepup_completed_today') }} reminders completed today"
+            data:
+              channel: !input phone_notification_channel
+              group: !input phone_notification_group

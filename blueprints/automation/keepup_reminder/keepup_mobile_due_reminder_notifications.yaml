@@ -1,0 +1,732 @@
+# Blueprint: KeepUp Reminder Due Notifications (Mobile App)
+#
+# This blueprint sends mobile app notifications when reminders are due or need a
+# follow-up, and clears notifications when a reminder is completed. It supports
+# filtering by person and tag names,
+# configurable notification content, timezone-aware due dates, and action buttons
+# for completing or postponing reminders from the mobile notification.
+# =============================================================================
+# KEEPUP REMINDER - DUE MOBILE APP NOTIFICATIONS BLUEPRINT
+# =============================================================================
+# 
+# WHAT THIS BLUEPRINT DOES:
+# - Sends push notifications to your mobile device when reminders are due
+# - Shows reminder details (title, due date, priority)
+# - Supports actionable notifications (complete, postpone, snooze)
+# - Filters by person or tag
+# - Handles high priority reminders with escalation
+#
+# FEATURES:
+# - Real-time push notifications to Home Assistant mobile app
+# - Actionable buttons (Complete, Postpone X hours, Snooze)
+# - Person/tag filtering (optional)
+# - High priority escalation (more frequent notifications)
+# - Configurable visual grouping on the phone (separate from recipient selection)
+#
+# MOBILE APP ACTIONS:
+# - Complete: Mark reminder as done
+# - Postpone 1-6 hours: Delay reminder
+# - Snooze: Delay for 15 minutes
+#
+# =============================================================================
+
+blueprint:
+  name: "KeepUp: Mobile Notifications for Due Reminders"
+  description: |
+    Send mobile app notifications when reminders are due or need a follow-up.
+    Editing or creating a scheduled reminder does not send a notification.
+    Completed reminders clear any matching notification. This automation runs
+    in queued mode to prevent overlapping notifications.
+  domain: automation
+  source_url: "https://github.com/vasatismart/Keepup-Reminder-Home-Assistant-Blueprints/blob/main/blueprints/automation/keepup_reminder/keepup_mobile_due_reminder_notifications.yaml"
+  homeassistant:
+    min_version: "2023.8.0"
+  input:
+    phone_notification_group:
+      name: "Phone Notification Group"
+      description: "Visual group for notifications on the phone. This is not a recipient group; recipients are selected with Device to notify."
+      default: "keepup"
+      selector:
+        text: {}
+    phone_notification_channel:
+      name: "Phone Notification Channel"
+      description: "Android notification-settings category for these alerts. Android lets you configure sound and other behavior per channel; iOS does not use Android channels."
+      default: "Reminder"
+      selector:
+        text: {}
+    person_names:
+      name: "Person Names"
+      description: "Names of people to monitor (comma-separated, leave empty for all reminders)"
+      default: ""
+      selector:
+        text: {}
+    tag_names:
+      name: "Tag Names"
+      description: "Names of tags to monitor (comma-separated, leave empty for all reminders)"
+      default: ""
+      selector:
+        text: {}
+    notify_device:
+      name: "Device to notify"
+      description: "Device needs to run the official Home Assistant app to receive notifications."
+      selector:
+        device:
+          filter:
+            integration: mobile_app
+    notification_title:
+      name: "Notification Title"
+      description: "Title for the notification (supports [Person], [Tag], [Title] placeholders)"
+      default: "Reminder! [Title]"
+      selector:
+        text: {}
+    include_due_date:
+      name: "Include Due Date"
+      description: "Include the due date in the notification message"
+      default: true
+      selector:
+        boolean: {}
+    include_priority:
+      name: "Include Priority"
+      description: "Include the priority in the notification message"
+      default: true
+      selector:
+        boolean: {}
+    include_description:
+      name: "Include Description"
+      description: "Include the reminder description in the notification message"
+      default: false
+      selector:
+        boolean: {}
+    date_format:
+      name: "Date Format"
+      description: "Format for displaying due dates (default: %b %d, %I:%M %p)"
+      default: "%b %d, %I:%M %p"
+      selector:
+        text: {}
+    timezone:
+      name: "Timezone"
+      description: "Legacy setting retained for existing automations. Due dates are displayed in Home Assistant's configured local timezone (Settings > System > General)."
+      default: ""
+      selector:
+        text: {}
+    enable_actions:
+      name: "Enable Actions"
+      description: "Include complete and postpone action buttons"
+      default: true
+      selector:
+        boolean: {}
+    postpone_hours1:
+      name: "Postpone Hours (Option 1)"
+      description: "Number of hours to postpone when first postpone action is used"
+      default: 1
+      selector:
+        number:
+          min: 1
+          max: 24
+          step: 1
+    postpone_hours2:
+      name: "Postpone Hours (Option 2)"
+      description: "Number of hours to postpone when second postpone action is used"
+      default: 4
+      selector:
+        number:
+          min: 1
+          max: 24
+          step: 1
+    notify_on_followup:
+      name: "Notify on Follow-up Reminders"
+      description: "Send notifications when KeepUp emits a follow-up reminder event, in addition to the initial due notification."
+      default: true
+      selector:
+        boolean: {}
+    condition_template:
+      name: "Condition Template"
+      description: "Home Assistant template that determines if this automation should run"
+      default: "{{ true }}"
+      selector:
+        text: {}
+
+mode: queued
+# === STEP 1: TRIGGERS ===
+# These events start the blueprint. Use this section to quickly see what the
+# automation listens for and which action branch will handle the event.
+# - keepup_reminder_reminder_due: reminder became due -> Branch A (Send)
+# - keepup_reminder_reminder_followup: reminder needs another alert -> Branch A
+# - mobile_app_notification_action: user tapped a notification action -> Branch C
+# - keepup_reminder_reminder_completed: reminder completed -> Branch D (Clear)
+trigger:
+  - platform: event
+    event_type: keepup_reminder_reminder_due
+  - platform: event
+    event_type: keepup_reminder_reminder_followup
+  - platform: event
+    event_type: mobile_app_notification_action
+  - platform: event
+    event_type: keepup_reminder_reminder_completed  # NEW: handle completed reminders
+
+# === STEP 2: VARIABLES ===
+# Inputs are assigned to variables for reuse. Quick notes:
+# - person_names / tag_names: comma-separated filters (empty = all)
+# - notify_device: Home Assistant mobile app device (required to receive notifications)
+# - enable_actions: set to false to disable Complete/Postpone buttons
+# - notification_tag_prefix: used for optional summary notifications
+variables:
+  person_names: !input person_names
+  tag_names: !input tag_names
+  include_priority: !input include_priority
+  include_due_date: !input include_due_date
+  include_description: !input include_description
+  notification_title: !input notification_title
+  date_format: !input date_format
+  timezone: !input timezone
+  postpone_hours1: !input postpone_hours1
+  postpone_hours2: !input postpone_hours2
+  enable_actions: !input enable_actions
+  notify_device: !input notify_device
+  notify_on_followup: !input notify_on_followup
+  # Prefix used for optional summary notifications (combines person and tag inputs)
+  notification_tag_prefix: >-
+    keepup_reminder_summary_{{ (person_names + '_' + tag_names)|replace(' ', '_')|lower }}
+  mobile_action_text: >-
+    {% set data = trigger.event.data if trigger.platform == 'event' and trigger.event else dict() %}
+    {{ (data.get('action') or '') | trim }}
+  # Event dates are stored in UTC. Convert the datetime object to Home
+  # Assistant's configured timezone before formatting it for the recipient.
+  formatted_due_date: >-
+    {% set data = trigger.event.data if trigger.platform == 'event' and trigger.event else dict() %}
+    {% set parsed_date = data.get('due_date') | as_datetime if data.get('due_date') else none %}
+    {{ (parsed_date | as_local).strftime(date_format) if parsed_date else '' }}
+# === STEP 3: REMINDER ID EXTRACTION ===
+# Extracts the reminder id from event payloads. Note:
+# - For normal events the id is in (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).id
+# - For mobile action events the id is encoded in the action string (e.g. COMPLETE_REMINDER_123)
+# - Some branches use `reminder_id != 'unknown'` to avoid acting on malformed actions
+  reminder_id: >-
+    {% if (trigger.event.event_type if trigger.platform == 'event' and trigger.event else '') in ['keepup_reminder_reminder_due','keepup_reminder_reminder_followup'] %}
+      {{ (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).id }}
+    {% elif (trigger.event.event_type if trigger.platform == 'event' and trigger.event else '') in ['keepup_reminder_reminder_updated','keepup_reminder_reminder_followup'] %}
+      {{ (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).id }}
+    {% elif (trigger.event.event_type if trigger.platform == 'event' and trigger.event else '') == 'keepup_reminder_reminder_completed' %}
+      {{ (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).id }}
+    {% elif (trigger.event.event_type if trigger.platform == 'event' and trigger.event else '') == 'mobile_app_notification_action' %}
+      {% set action = (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).action if (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).action is defined else '' %}
+      {% if action.startswith('COMPLETE_REMINDER_') %}
+        {{ action.replace('COMPLETE_REMINDER_', '').split('_')[0] }}
+      {% elif action.startswith('POSTPONE_REMINDER_1_') %}
+        {{ action.replace('POSTPONE_REMINDER_1_', '') }}
+      {% elif action.startswith('POSTPONE_REMINDER_2_') %}
+        {{ action.replace('POSTPONE_REMINDER_2_', '') }}
+      {% else %}
+        unknown
+      {% endif %}
+    {% endif %} 
+  expected_due_date: >-
+    {% set data = trigger.event.data if trigger.platform == 'event' and trigger.event else dict() %}
+    {% set action = data.get('action', '') %}
+    {% if action.startswith('COMPLETE_REMINDER_') %}
+      {{ action.replace('COMPLETE_REMINDER_', '').split('_')[1] if '_' in action.replace('COMPLETE_REMINDER_', '') else '' }}
+    {% endif %}
+
+# === STEP 4: CONDITIONS & FILTERS ===
+# Apply the user-specified `condition_template` first, then run built-in filters
+# to check whether the current event matches `person_names` and `tag_names`.
+# The following template is intentionally verbose so each case is explicit.
+condition:
+  - condition: template
+    value_template: >-
+      {{ trigger.platform != 'event' or trigger.event.event_type != 'keepup_reminder_reminder_followup' or notify_on_followup }}
+  - condition: template
+    value_template: !input condition_template
+  - condition: template
+    value_template: >-
+      {# Branch: Due / Followup - check filters and match persons/tags #}
+      {% if (trigger.event.event_type if trigger.platform == 'event' and trigger.event else '') in ['keepup_reminder_reminder_due','keepup_reminder_reminder_followup'] %}
+        {% set person_filter = person_names.strip() != '' %}
+        {% set tag_filter = tag_names.strip() != '' %}
+        {% set ns = namespace(person_match=false, tag_match=false) %} 
+
+        {# Check if event data has person_names and tag_names #}
+        {% set event_has_persons = (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).person_names is defined and (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).person_names | length > 0 %}
+        {% set event_has_tags = (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).tag_names is defined and (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).tag_names | length > 0 %}
+
+        {% if not person_filter and not tag_filter %}
+          true
+        {% elif person_filter and tag_filter %}
+          {% if event_has_persons and event_has_tags %}
+            {% set person_list = person_names.split(',') | map('trim') | list %}
+            {% set tag_list = tag_names.split(',') | map('trim') | list %}
+            
+            {# Match by person name with namespace #}
+            {% for person in person_list %}
+              {% for event_person in (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).person_names %}
+                {% if person.lower() == event_person.lower() %}
+                  {% set ns.person_match = true %}
+                {% endif %}
+              {% endfor %}
+            {% endfor %}
+            
+            {# Match by tag name with namespace #}
+            {% for tag in tag_list %}
+              {% for event_tag in (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).tag_names %}
+                {% if tag.lower() == event_tag.lower() %}
+                  {% set ns.tag_match = true %}
+                {% endif %}
+              {% endfor %}
+            {% endfor %}
+            
+            {{ ns.person_match and ns.tag_match }}
+          {% else %}
+            false
+          {% endif %}
+        {% elif person_filter %}
+          {% if event_has_persons %}
+            {% set person_list = person_names.split(',') | map('trim') | list %}
+            
+            {# Match by person name with namespace #}
+            {% for person in person_list %}
+              {% for event_person in (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).person_names %}
+                {% if person.lower() == event_person.lower() %}
+                  {% set ns.person_match = true %}
+                {% endif %}
+              {% endfor %}
+            {% endfor %}
+            
+            {{ ns.person_match }}
+          {% else %}
+            false
+          {% endif %}
+        {% elif tag_filter %}
+          {% if event_has_tags %}
+            {% set tag_list = tag_names.split(',') | map('trim') | list %}
+            
+            {# Match by tag name with namespace #}
+            {% for tag in tag_list %}
+              {% for event_tag in (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).tag_names %}
+                {% if tag.lower() == event_tag.lower() %}
+                  {% set ns.tag_match = true %}
+                {% endif %}
+              {% endfor %}
+            {% endfor %}
+            
+            {{ ns.tag_match }}
+          {% else %}
+            false
+          {% endif %}
+        {% else %}
+          false
+        {% endif %}
+      {% elif (trigger.event.event_type if trigger.platform == 'event' and trigger.event else '') in ['keepup_reminder_reminder_updated','keepup_reminder_reminder_followup'] %}
+        {# Only process if reminder matches filters - will update existing notification if it exists #}
+        {% set person_filter = person_names.strip() != '' %}
+        {% set tag_filter = tag_names.strip() != '' %}
+        {% set ns = namespace(person_match=false, tag_match=false) %}
+        
+        {# Check if event data has person_names and tag_names #}
+        {% set event_has_persons = (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).person_names is defined and (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).person_names | length > 0 %}
+        {% set event_has_tags = (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).tag_names is defined and (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).tag_names | length > 0 %}
+        
+        {% if not person_filter and not tag_filter %}
+          true
+        {% elif person_filter and tag_filter %}
+          {% if event_has_persons and event_has_tags %}
+            {% set person_list = person_names.split(',') | map('trim') | list %}
+            {% set tag_list = tag_names.split(',') | map('trim') | list %}
+            
+            {# Match by person name with namespace #}
+            {% for person in person_list %}
+              {% for event_person in (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).person_names %}
+                {% if person.lower() == event_person.lower() %}
+                  {% set ns.person_match = true %}
+                {% endif %}
+              {% endfor %}
+            {% endfor %}
+            
+            {# Match by tag name with namespace #}
+            {% for tag in tag_list %}
+              {% for event_tag in (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).tag_names %}
+                {% if tag.lower() == event_tag.lower() %}
+                  {% set ns.tag_match = true %}
+                {% endif %}
+              {% endfor %}
+            {% endfor %}
+            
+            {{ ns.person_match and ns.tag_match }}
+          {% else %}
+            false
+          {% endif %}
+        {% elif person_filter %}
+          {% if event_has_persons %}
+            {% set person_list = person_names.split(',') | map('trim') | list %}
+            
+            {# Match by person name with namespace #}
+            {% for person in person_list %}
+              {% for event_person in (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).person_names %}
+                {% if person.lower() == event_person.lower() %}
+                  {% set ns.person_match = true %}
+                {% endif %}
+              {% endfor %}
+            {% endfor %}
+            
+            {{ ns.person_match }}
+          {% else %}
+            false
+          {% endif %}
+        {% elif tag_filter %}
+          {% if event_has_tags %}
+            {% set tag_list = tag_names.split(',') | map('trim') | list %}
+            
+            {# Match by tag name with namespace #}
+            {% for tag in tag_list %}
+              {% for event_tag in (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).tag_names %}
+                {% if tag.lower() == event_tag.lower() %}
+                  {% set ns.tag_match = true %}
+                {% endif %}
+              {% endfor %}
+            {% endfor %}
+            
+            {{ ns.tag_match }}
+          {% else %}
+            false
+          {% endif %}
+        {% else %}
+          false
+        {% endif %}
+      {% elif (trigger.event.event_type if trigger.platform == 'event' and trigger.event else '') == 'mobile_app_notification_action' %}
+        {% set action = (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).action %}
+        {{ action.startswith('COMPLETE_REMINDER_') or action.startswith('POSTPONE_REMINDER_1_') or action.startswith('POSTPONE_REMINDER_2_') }}
+      {% elif (trigger.event.event_type if trigger.platform == 'event' and trigger.event else '') == 'keepup_reminder_reminder_completed' %}
+        {# Only process if reminder matches filters - will clear existing notification if it exists #}
+        {% set person_filter = person_names.strip() != '' %}
+        {% set tag_filter = tag_names.strip() != '' %}
+        {% set ns = namespace(person_match=false, tag_match=false) %}
+        
+        {# Check if event data has person_names and tag_names #}
+        {% set event_has_persons = (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).person_names is defined and (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).person_names | length > 0 %}
+        {% set event_has_tags = (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).tag_names is defined and (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).tag_names | length > 0 %}
+        
+        {% if not person_filter and not tag_filter %}
+          true
+        {% elif person_filter and tag_filter %}
+          {% if event_has_persons and event_has_tags %}
+            {% set person_list = person_names.split(',') | map('trim') | list %}
+            {% set tag_list = tag_names.split(',') | map('trim') | list %}
+            
+            {# Match by person name with namespace #}
+            {% for person in person_list %}
+              {% for event_person in (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).person_names %}
+                {% if person.lower() == event_person.lower() %}
+                  {% set ns.person_match = true %}
+                {% endif %}
+              {% endfor %}
+            {% endfor %}
+            
+            {# Match by tag name with namespace #}
+            {% for tag in tag_list %}
+              {% for event_tag in (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).tag_names %}
+                {% if tag.lower() == event_tag.lower() %}
+                  {% set ns.tag_match = true %}
+                {% endif %}
+              {% endfor %}
+            {% endfor %}
+            
+            {{ ns.person_match and ns.tag_match }}
+          {% else %}
+            false
+          {% endif %}
+        {% elif person_filter %}
+          {% if event_has_persons %}
+            {% set person_list = person_names.split(',') | map('trim') | list %}
+            
+            {# Match by person name with namespace #}
+            {% for person in person_list %}
+              {% for event_person in (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).person_names %}
+                {% if person.lower() == event_person.lower() %}
+                  {% set ns.person_match = true %}
+                {% endif %}
+              {% endfor %}
+            {% endfor %}
+            
+            {{ ns.person_match }}
+          {% else %}
+            false
+          {% endif %}
+        {% elif tag_filter %}
+          {% if event_has_tags %}
+            {% set tag_list = tag_names.split(',') | map('trim') | list %}
+            
+            {# Match by tag name with namespace #}
+            {% for tag in tag_list %}
+              {% for event_tag in (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).tag_names %}
+                {% if tag.lower() == event_tag.lower() %}
+                  {% set ns.tag_match = true %}
+                {% endif %}
+              {% endfor %}
+            {% endfor %}
+            
+            {{ ns.tag_match }}
+          {% else %}
+            false
+          {% endif %}
+        {% else %}
+          false
+        {% endif %}
+      {% else %}
+        false
+      {% endif %}
+
+# === STEP 5: ACTIONS ===
+# The choose block contains one branch per event-type / scenario. Each branch is
+# documented with a short title so you can jump to the behavior you want to inspect.
+# Branch A: Due/Followup -> send notification (uses replace:true to update existing)
+# The legacy Updated branch remains below for compatibility with older automation
+# traces, but no updated-event trigger feeds it. Normal edits must stay silent.
+# Branch C: Mobile App Action -> complete/postpone via service, then clear notifications
+# Branch D: Completed -> clear notifications immediately
+action:
+  - choose:
+      - conditions:
+          - condition: template
+            value_template: "{{ (trigger.event.event_type if trigger.platform == 'event' and trigger.event else '') in ['keepup_reminder_reminder_due','keepup_reminder_reminder_followup'] }}"
+        # Branch A: Due/Followup - Send a notification for a newly due reminder
+        sequence:
+          # Small delay to ensure backend state is updated before sending notification
+          - delay:
+              seconds: 3
+          - domain: mobile_app
+            type: notify
+            device_id: !input notify_device
+            title: >-
+              {% if notification_title %}
+                {% set title = notification_title %}
+                {% if person_names.strip() != '' %}
+                  {% set person_list = person_names.split(',') | map('trim') | list %}
+                  {% set title = title | replace('[Person]', person_list[0]) %}
+                {% endif %}
+                {% if tag_names.strip() != '' %}
+                  {% set tag_list = tag_names.split(',') | map('trim') | list %}
+                  {% set title = title | replace('[Tag]', tag_list[0]) %}
+                {% endif %}
+                {% set title = title | replace('[Title]', (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).title) %}
+                {{ title }}
+              {% else %}
+                {% if person_names.strip() != '' and tag_names.strip() != '' %}
+                  {% set person_list = person_names.split(',') | map('trim') | list %}
+                  {% set tag_list = tag_names.split(',') | map('trim') | list %}
+                  Reminder for {{ person_list[0] }} ({{ tag_list[0] }}): {{ (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).title }}
+                {% elif person_names.strip() != '' %}
+                  {% set person_list = person_names.split(',') | map('trim') | list %}
+                  Reminder for {{ person_list[0] }}: {{ (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).title }}
+                {% elif tag_names.strip() != '' %}
+                  {% set tag_list = tag_names.split(',') | map('trim') | list %}
+                  Reminder - {{ tag_list[0] }}: {{ (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).title }}
+                {% else %}
+                  {{ (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).title }}
+                {% endif %}
+              {% endif %}
+            message: >-
+              {% set message = (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).title %}
+              {% if include_priority and (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).priority %}
+                {% set message = message + " | Priority: " + (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).priority %}
+              {% endif %}
+              {% if include_due_date and (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).get('due_date') %}
+                {% if formatted_due_date %}
+                  {% set message = message + " | Due: " + formatted_due_date %}
+                {% else %}
+                  {% set message = message + " | Due: " + (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).due_date %}
+                {% endif %}
+              {% endif %}
+              {% if include_description and (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).description %}
+                {% set message = message + " | " + (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).description %}
+              {% endif %}
+              {% if (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).get('status') == 'overdue' %}
+                {% set message = message + " | OVERDUE" %}
+              {% endif %}
+              {{ message }}
+            data:
+              priority: "{{ (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).priority | default('normal') }}"
+              channel: !input phone_notification_channel
+              group: !input phone_notification_group
+              sticky: true
+              persistent: "{{ (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).priority == 'high' }}"
+              replace: true
+              tag: "keepup_reminder_{{ (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).id }}"
+              actions:
+                - action: "COMPLETE_REMINDER_{{ (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).id }}_{{ (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).due_date }}"
+                  title: "Complete"
+                  icon: "mdi:check"
+                - action: "POSTPONE_REMINDER_1_{{ (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).id }}"
+                  title: "Postpone {{ postpone_hours1 }}h"
+                  icon: "mdi:clock-outline"
+                - action: "POSTPONE_REMINDER_2_{{ (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).id }}"
+                  title: "Postpone {{ postpone_hours2 }}h"
+                  icon: "mdi:clock-outline"
+      - conditions:
+          - condition: template
+            value_template: "{{ (trigger.event.event_type if trigger.platform == 'event' and trigger.event else '') in ['keepup_reminder_reminder_updated','keepup_reminder_reminder_followup'] }}"
+        # Legacy unreachable branch: reminder_updated is intentionally not a trigger.
+        sequence:
+          # Update existing notification if reminder is still due, clear if completed
+          # Using replace:true with same tag will only update if notification exists
+          - choose:
+              - conditions:
+                  - condition: template
+                    value_template: "{{ (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).get('status') == 'completed' or (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).get('completed') == true }}"
+                sequence:
+                  # Clear notification if reminder is completed
+                  - domain: mobile_app
+                    type: notify
+                    device_id: !input notify_device
+                    message: clear_notification
+                    data:
+                      tag: "keepup_reminder_{{ (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).id }}"
+                      clear_notification: true
+                  # Also clear the summary notification tag (if present)
+                  - domain: mobile_app
+                    type: notify
+                    device_id: !input notify_device
+                    message: clear_notification
+                    data:
+                      tag: "{{ notification_tag_prefix }}_{{ (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).id }}"
+                      clear_notification: true
+              - conditions:
+                  - condition: template
+                    value_template: "{{ (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).get('status') != 'completed' and (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).get('completed') != true }}"
+                sequence:
+                  # Update existing notification if reminder is still due
+                  - domain: mobile_app
+                    type: notify
+                    device_id: !input notify_device
+                    title: >-
+                      {% if notification_title %}
+                        {% set title = notification_title %}
+                        {% if person_names.strip() != '' %}
+                          {% set person_list = person_names.split(',') | map('trim') | list %}
+                          {% set title = title | replace('[Person]', person_list[0]) %}
+                        {% endif %}
+                        {% if tag_names.strip() != '' %}
+                          {% set tag_list = tag_names.split(',') | map('trim') | list %}
+                          {% set title = title | replace('[Tag]', tag_list[0]) %}
+                        {% endif %}
+                        {% set title = title | replace('[Title]', (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).title) %}
+                        {{ title }}
+                      {% else %}
+                        {% if person_names.strip() != '' and tag_names.strip() != '' %}
+                          {% set person_list = person_names.split(',') | map('trim') | list %}
+                          {% set tag_list = tag_names.split(',') | map('trim') | list %}
+                          Reminder for {{ person_list[0] }} ({{ tag_list[0] }}): {{ (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).title }}
+                        {% elif person_names.strip() != '' %}
+                          {% set person_list = person_names.split(',') | map('trim') | list %}
+                          Reminder for {{ person_list[0] }}: {{ (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).title }}
+                        {% elif tag_names.strip() != '' %}
+                          {% set tag_list = tag_names.split(',') | map('trim') | list %}
+                          Reminder - {{ tag_list[0] }}: {{ (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).title }}
+                        {% else %}
+                          {{ (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).title }}
+                        {% endif %}
+                      {% endif %}
+                    message: >-
+                      {% set message = (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).title %}
+                      {% if include_priority and (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).priority %}
+                        {% set message = message + " | Priority: " + (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).priority %}
+                      {% endif %}
+                      {% if include_due_date and (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).get('due_date') %}
+                        {% if formatted_due_date %}
+                          {% set message = message + " | Due: " + formatted_due_date %}
+                        {% else %}
+                          {% set message = message + " | Due: " + (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).due_date %}
+                        {% endif %}
+                      {% endif %}
+                      {% if include_description and (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).description %}
+                        {% set message = message + " | " + (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).description %}
+                      {% endif %}
+                      {% if (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).get('status') == 'overdue' %}
+                        {% set message = message + " | OVERDUE" %}
+                      {% endif %}
+                      {{ message }}
+                    data:
+                      priority: "{{ (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).priority | default('normal') }}"
+                      channel: !input phone_notification_channel
+                      group: !input phone_notification_group
+                      sticky: true
+                      persistent: "{{ (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).priority == 'high' }}"
+                      replace: true
+                      tag: "keepup_reminder_{{ (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).id }}"
+                      actions:
+                        - action: "COMPLETE_REMINDER_{{ (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).id }}_{{ (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).due_date }}"
+                          title: "Complete"
+                          icon: "mdi:check"
+                        - action: "POSTPONE_REMINDER_1_{{ (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).id }}"
+                          title: "Postpone {{ postpone_hours1 }}h"
+                          icon: "mdi:clock-outline"
+                        - action: "POSTPONE_REMINDER_2_{{ (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).id }}"
+                          title: "Postpone {{ postpone_hours2 }}h"
+                          icon: "mdi:clock-outline"
+      - conditions:
+          - condition: template
+            value_template: "{{ (trigger.event.event_type if trigger.platform == 'event' and trigger.event else '') == 'mobile_app_notification_action' and mobile_action_text.startswith('COMPLETE_REMINDER_') and reminder_id != 'unknown' and expected_due_date != '' }}"
+        # Branch C: Mobile App Action (Complete) - call service and clear notification
+        sequence:
+          - service: keepup_reminder.manage_reminder
+            data:
+              id: "{{ reminder_id | int }}"
+              action: "complete"
+              expected_due_date: "{{ expected_due_date }}"
+          # Give the backend a moment to settle so the clear call doesn't race the state update.
+          - delay:
+              seconds: 1
+          # Clear notification after completion
+          - domain: mobile_app
+            type: notify
+            device_id: !input notify_device
+            message: clear_notification
+            data:
+              tag: "keepup_reminder_{{ reminder_id }}"
+              clear_notification: true
+          # Also clear the summary notification tag (if present)
+          - domain: mobile_app
+            type: notify
+            device_id: !input notify_device
+            message: clear_notification
+            data:
+              tag: "{{ notification_tag_prefix }}_{{ reminder_id }}"
+              clear_notification: true
+      - conditions:
+          - condition: template
+            value_template: "{{ (trigger.event.event_type if trigger.platform == 'event' and trigger.event else '') == 'mobile_app_notification_action' and mobile_action_text.startswith('POSTPONE_REMINDER_1_') and reminder_id != 'unknown' }}"
+        sequence:
+          - service: keepup_reminder.manage_reminder
+            data:
+              id: "{{ reminder_id | int }}"
+              action: "postpone"
+              postpone_hours: "{{ postpone_hours1 | int }}"
+      - conditions:
+          - condition: template
+            value_template: "{{ (trigger.event.event_type if trigger.platform == 'event' and trigger.event else '') == 'mobile_app_notification_action' and mobile_action_text.startswith('POSTPONE_REMINDER_2_') and reminder_id != 'unknown' }}"
+        sequence:
+          - service: keepup_reminder.manage_reminder
+            data:
+              id: "{{ reminder_id | int }}"
+              action: "postpone"
+              postpone_hours: "{{ postpone_hours2 | int }}"
+      # NEW: Handle completed event directly (e.g., if integration fires it)
+      - conditions:
+          - condition: template
+            value_template: "{{ (trigger.event.event_type if trigger.platform == 'event' and trigger.event else '') == 'keepup_reminder_reminder_completed' }}"
+        # Branch D: Completed - clear active notifications for the completed reminder
+        sequence:
+          - delay:
+              seconds: 1
+          - domain: mobile_app
+            type: notify
+            device_id: !input notify_device
+            message: clear_notification
+            data:
+              tag: "keepup_reminder_{{ (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).id }}"
+              clear_notification: true
+          - domain: mobile_app
+            type: notify
+            device_id: !input notify_device
+            message: clear_notification
+            data:
+              tag: "{{ notification_tag_prefix }}_{{ (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).id }}"
+              clear_notification: true

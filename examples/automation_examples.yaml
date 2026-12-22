@@ -1,0 +1,375 @@
+# Example Automations for KeepUp Reminder Integration
+# Copy these to your automations.yaml or create them in the Home Assistant UI.
+# Before using, replace every `notify.mobile_app_your_device_id_here` action with
+# the exact mobile-app notify action/service for your device.
+
+# Example 1: Notify when a reminder is due
+- alias: "Notify when reminder is due"
+  description: "Send a notification when any reminder is due within 5 minutes"
+  trigger:
+    platform: event
+    event_type: keepup_reminder_reminder_due
+  action:
+    - action: notify.mobile_app_your_device_id_here
+      data:
+        title: "Reminder Due"
+        message: "{{ trigger.event.data.title }} is due in {{ trigger.event.data.minutes_until_due }} minutes"
+        data:
+          priority: "{{ 'high' if trigger.event.data.priority == 'high' else 'normal' }}"
+
+# Example 2: Alert when overdue reminders exist
+- alias: "Alert when overdue reminders"
+  description: "Send an alert when there are overdue reminders"
+  trigger:
+    platform: numeric_state
+    entity_id: sensor.keepup_overdue_reminders
+    above: 0
+  condition:
+    - condition: template
+      value_template: "{{ states('sensor.keepup_overdue_reminders') | int > 0 }}"
+  action:
+    - action: notify.mobile_app_your_device_id_here
+      data:
+        title: "Overdue Reminders"
+        message: "You have {{ states('sensor.keepup_overdue_reminders') }} overdue reminders"
+
+# Example 3: Daily reminder summary
+- alias: "Daily reminder summary"
+  description: "Send a daily summary of today's reminders"
+  trigger:
+    platform: time
+    at: "08:00:00"
+  action:
+    - action: notify.mobile_app_your_device_id_here
+      data:
+        title: "Today's Reminders"
+        message: |
+          Today you have:
+          - {{ states('sensor.keepup_due_today') }} reminders due today
+          - {{ states('sensor.keepup_overdue_reminders') }} overdue reminders
+          - {{ states('sensor.keepup_high_priority') }} high priority reminders
+
+# Example 4: Person-specific overdue alerts
+- alias: "Alert when John has overdue reminders"
+  description: "Send an alert when John has overdue reminders"
+  trigger:
+    platform: numeric_state
+    entity_id: sensor.keepup_john_overdue
+    above: 0
+  action:
+    - action: notify.mobile_app_your_device_id_here
+      data:
+        title: "John's Overdue Reminders"
+        message: "John has {{ states('sensor.keepup_john_overdue') }} overdue reminders"
+
+# Example 5: Tag-specific alerts
+- alias: "Alert when work reminders are due"
+  description: "Send an alert when work reminders are due"
+  trigger:
+    platform: numeric_state
+    entity_id: sensor.keepup_work_due_today
+    above: 0
+  action:
+    - action: notify.mobile_app_your_device_id_here
+      data:
+        title: "Work Reminders Due"
+        message: "You have {{ states('sensor.keepup_work_due_today') }} work reminders due today"
+
+# Example 6: High priority reminder due
+- alias: "High priority reminder alert"
+  description: "Send an urgent alert for high priority reminders"
+  trigger:
+    platform: event
+    event_type: keepup_reminder_reminder_due
+  condition:
+    - condition: template
+      value_template: "{{ trigger.event.data.priority == 'high' }}"
+  action:
+    - action: notify.mobile_app_your_device_id_here
+      data:
+        title: "URGENT: High Priority Reminder"
+        message: "{{ trigger.event.data.title }} is due in {{ trigger.event.data.minutes_until_due }} minutes"
+        data:
+          priority: "high"
+          sound: "alarm"
+
+# Example 7: Turn on lights for overdue reminders
+- alias: "Turn on lights for overdue reminders"
+  description: "Turn on lights when there are overdue reminders"
+  trigger:
+    platform: numeric_state
+    entity_id: sensor.keepup_overdue_reminders
+    above: 0
+  condition:
+    - condition: sun
+      after: sunset
+  action:
+    - service: light.turn_on
+      target:
+        entity_id: light.living_room
+      data:
+        brightness: 255
+        color_name: red
+
+# Example 8: Weekly reminder summary
+- alias: "Weekly reminder summary"
+  description: "Send a weekly summary every Monday"
+  trigger:
+    platform: time
+    at: "09:00:00"
+  condition:
+    - condition: time
+      weekday:
+        - mon
+  action:
+    - action: notify.mobile_app_your_device_id_here
+      data:
+        title: "Weekly Reminder Summary"
+        message: |
+          This week you have:
+          - {{ states('sensor.keepup_due_this_week') }} reminders due this week
+          - {{ states('sensor.keepup_completed_today') }} reminders completed today
+          - {{ states('sensor.keepup_high_priority') }} high priority reminders
+
+# Example 9: Smart home integration
+- alias: "Smart home reminder integration"
+  description: "Use reminder due events to control smart home devices"
+  trigger:
+    platform: event
+    event_type: keepup_reminder_reminder_due
+  condition:
+    - condition: template
+      value_template: "'medication' in trigger.event.data.title.lower()"
+  action:
+    - service: light.turn_on
+      target:
+        entity_id: light.bedroom
+      data:
+        brightness: 100
+        color_name: blue
+    - service: tts.cloud_say
+      data:
+        message: "Time to take your medication"
+
+# Example 10: Productivity tracking
+- alias: "Track reminder completion"
+  description: "Log when reminders are completed"
+  trigger:
+    platform: numeric_state
+    entity_id: sensor.keepup_completed_today
+    above: 0
+  action:
+    - service: input_text.set_value
+      target:
+        entity_id: input_text.daily_completed_reminders
+      data:
+        value: "{{ states('sensor.keepup_completed_today') }}"
+
+# Example 11: Detailed overdue reminder notification
+- alias: "Detailed overdue reminder notification"
+  description: "Send a detailed notification with all overdue reminders"
+  trigger:
+    platform: numeric_state
+    entity_id: sensor.keepup_overdue_reminders
+    above: 0
+  action:
+    - action: notify.mobile_app_your_device_id_here
+      data:
+        title: "Overdue Reminders"
+        message: |
+          You have {{ states('sensor.keepup_overdue_reminders') }} overdue reminders:
+          {% for reminder in state_attr('sensor.keepup_overdue_reminders', 'overdue_reminders') %}
+          - {{ reminder.title }} (Priority: {{ reminder.priority }})
+          {% endfor %}
+
+# Example 12: Person-specific detailed notification
+- alias: "John's overdue reminders detailed"
+  description: "Send detailed notification of John's overdue reminders"
+  trigger:
+    platform: numeric_state
+    entity_id: sensor.keepup_john_overdue
+    above: 0
+  action:
+    - action: notify.mobile_app_your_device_id_here
+      data:
+        title: "John's Overdue Reminders"
+        message: |
+          John has {{ states('sensor.keepup_john_overdue') }} overdue reminders:
+          {% for reminder in state_attr('sensor.keepup_john_overdue', 'overdue_reminders') %}
+          - {{ reminder.title }} (Due: {{ reminder.due_date }})
+          {% endfor %}
+
+# Example 13: Work reminders due today
+- alias: "Work reminders due today"
+  description: "Send notification of work reminders due today"
+  trigger:
+    platform: numeric_state
+    entity_id: sensor.keepup_work_due_today
+    above: 0
+  action:
+    - action: notify.mobile_app_your_device_id_here
+      data:
+        title: "Work Reminders Due Today"
+        message: |
+          You have {{ states('sensor.keepup_work_due_today') }} work reminders due today:
+          {% for reminder in state_attr('sensor.keepup_work_due_today', 'due_today_reminders') %}
+          - {{ reminder.title }} (Priority: {{ reminder.priority }})
+          {% endfor %}
+
+# Example 14: High priority reminder alert with details
+- alias: "High priority reminder details"
+  description: "Send detailed notification for high priority reminders"
+  trigger:
+    platform: numeric_state
+    entity_id: sensor.keepup_high_priority
+    above: 0
+  action:
+    - action: notify.mobile_app_your_device_id_here
+      data:
+        title: "High Priority Reminders"
+        message: |
+          You have {{ states('sensor.keepup_high_priority') }} high priority reminders:
+          {% for reminder in state_attr('sensor.keepup_high_priority', 'high_priority_reminders') %}
+          - {{ reminder.title }} (Due: {{ reminder.due_date }})
+          {% endfor %}
+
+# Example 15: Daily summary with details
+- alias: "Daily summary with details"
+  description: "Send a detailed daily summary of all reminders"
+  trigger:
+    platform: time
+    at: "08:00:00"
+  action:
+    - action: notify.mobile_app_your_device_id_here
+      data:
+        title: "Today's Reminder Summary"
+        message: |
+          Today you have:
+          - {{ states('sensor.keepup_due_today') }} reminders due today
+          - {{ states('sensor.keepup_overdue_reminders') }} overdue reminders
+          - {{ states('sensor.keepup_high_priority') }} high priority reminders
+          
+          Due today:
+          {% for reminder in state_attr('sensor.keepup_due_today', 'due_today_reminders') %}
+          - {{ reminder.title }} (Priority: {{ reminder.priority }})
+          {% endfor %}
+          
+          Overdue:
+          {% for reminder in state_attr('sensor.keepup_overdue_reminders', 'overdue_reminders') %}
+          - {{ reminder.title }}
+          {% endfor %}
+
+# Example 16: Tag-based detailed notification
+- alias: "Personal tag reminders"
+  description: "Send detailed notification for personal tag reminders"
+  trigger:
+    platform: numeric_state
+    entity_id: sensor.keepup_personal_due_today
+    above: 0
+  action:
+    - action: notify.mobile_app_your_device_id_here
+      data:
+        title: "Personal Reminders Due Today"
+        message: |
+          You have {{ states('sensor.keepup_personal_due_today') }} personal reminders due today:
+          {% for reminder in state_attr('sensor.keepup_personal_due_today', 'due_today_reminders') %}
+          - {{ reminder.title }} (Priority: {{ reminder.priority }})
+          {% endfor %}
+
+# Example 17: Weekly summary with details
+- alias: "Weekly summary with details"
+  description: "Send detailed weekly summary"
+  trigger:
+    platform: time
+    at: "09:00:00"
+  condition:
+    - condition: time
+      weekday:
+        - mon
+  action:
+    - action: notify.mobile_app_your_device_id_here
+      data:
+        title: "Weekly Reminder Summary"
+        message: |
+          This week you have:
+          - {{ states('sensor.keepup_due_this_week') }} reminders due this week
+          - {{ states('sensor.keepup_completed_today') }} reminders completed today
+          - {{ states('sensor.keepup_high_priority') }} high priority reminders
+          
+          Due this week:
+          {% for reminder in state_attr('sensor.keepup_due_this_week', 'due_this_week_reminders') %}
+          - {{ reminder.title }} (Due: {{ reminder.due_date }})
+          {% endfor %}
+
+# Example 18: Smart home integration with reminder details
+- alias: "Smart home with reminder details"
+  description: "Use reminder details to control smart home devices"
+  trigger:
+    platform: event
+    event_type: keepup_reminder_reminder_due
+  condition:
+    - condition: template
+      value_template: "'medication' in trigger.event.data.title.lower()"
+  action:
+    - service: light.turn_on
+      target:
+        entity_id: light.bedroom
+      data:
+        brightness: 100
+        color_name: blue
+    - service: tts.cloud_say
+      data:
+        message: "Time to take your medication"
+    - action: notify.mobile_app_your_device_id_here
+      data:
+        title: "Medication Reminder"
+        message: "{{ trigger.event.data.title }} is due in {{ trigger.event.data.minutes_until_due }} minutes"
+
+# Example 19: Dashboard card data
+- alias: "Update dashboard with reminder data"
+  description: "Update input_text entities with reminder data for dashboard cards"
+  trigger:
+    platform: numeric_state
+    entity_id: sensor.keepup_overdue_reminders
+    above: 0
+  action:
+    - service: input_text.set_value
+      target:
+        entity_id: input_text.overdue_reminders_list
+      data:
+        value: |
+          {% for reminder in state_attr('sensor.keepup_overdue_reminders', 'overdue_reminders') %}
+          {{ reminder.title }} ({{ reminder.due_date }})
+          {% endfor %}
+
+# Example 20: Conditional notification based on reminder count
+- alias: "Conditional reminder notification"
+  description: "Send different notifications based on number of overdue reminders"
+  trigger:
+    platform: numeric_state
+    entity_id: sensor.keepup_overdue_reminders
+    above: 0
+  action:
+    - choose:
+        - conditions:
+            - condition: numeric_state
+              entity_id: sensor.keepup_overdue_reminders
+              below: 3
+          sequence:
+            - action: notify.mobile_app_your_device_id_here
+              data:
+                title: "A Few Overdue Reminders"
+                message: "You have {{ states('sensor.keepup_overdue_reminders') }} overdue reminders"
+        - conditions:
+            - condition: numeric_state
+              entity_id: sensor.keepup_overdue_reminders
+              above: 2
+          sequence:
+            - action: notify.mobile_app_your_device_id_here
+              data:
+                title: "URGENT: Many Overdue Reminders"
+                message: |
+                  You have {{ states('sensor.keepup_overdue_reminders') }} overdue reminders!
+                  {% for reminder in state_attr('sensor.keepup_overdue_reminders', 'overdue_reminders') %}
+                  - {{ reminder.title }}
+                  {% endfor %} 

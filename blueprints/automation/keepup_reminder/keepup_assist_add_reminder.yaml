@@ -1,0 +1,313 @@
+# =============================================================================
+# KEEPUP REMINDER - ADD REMINDERS VIA ASSIST (VOICE/CHAT)
+# =============================================================================
+# 
+# WHAT THIS BLUEPRINT DOES:
+# - Allows adding reminders through Home Assistant Assist (voice commands)
+# - Works with voice satellites and text-based Assist
+# - Parses natural language "Remind ..." commands
+# - Uses Assist Satellite question prompts for scoped follow-up replies
+# - Provides spoken/text feedback on success or error
+# - Supports custom response messages with placeholders
+#
+# HOW TO USE:
+# Voice: Say "Remind [reminder text]" after the wake word
+#        Example: "Alexa, Remind buy milk tomorrow at 9am"
+#
+# Text:  Type "Remind [reminder text]" in Assist chat
+#        Example: "Remind call John next Monday"
+#        Then reply with "Update reminder [correction]" if KeepUp offers a review.
+#
+# RESPONSE PLACEHOLDERS:
+# - [Title]: The parsed reminder title
+# - [Due Date]: When the reminder is due
+# - [Priority]: The reminder's priority (high, normal, low)
+# - [Description]: Any description parsed from the text
+# - [People]: Names of people assigned
+# - [Tags]: Categories/tags assigned
+#
+# EXAMPLES:
+# "Remind buy groceries tomorrow" 
+#   -> Response: "Success! Buy groceries set for tomorrow at 9:00 AM"
+#
+# "Remind John call urgent in 2 hours"
+#   -> Response: "Success! Call set for 2 hours from now. Priority: High"
+#
+# DATE FORMAT:
+# Standard Python datetime formats (default: %b %d, %I:%M %p)
+# Examples: %b %d = "Jan 20", %I:%M %p = "02:30 PM"
+#
+# SETUP INSTRUCTIONS:
+# 1. Create an automation from this blueprint
+# 2. Customize the success response message (optional)
+# 3. Set date format (how dates appear in response)
+# 4. Set timezone for date display
+# 5. Enable to start using voice reminders
+#
+# =============================================================================
+
+blueprint:
+  name: "KeepUp: Add Reminders with Assist"
+  description: |
+    Add reminders using Home Assistant Assist (voice or text) from any satellite.
+    Just say: "Remind [reminder text]" (after the wake word).
+    The phrase after "Remind" is sent to the KeepUp Reminder backend for parsing, always prefixed with "Remind".
+    
+    On success, a customizable response will be sent using placeholders:
+      [Title], [Due Date], [Priority], [Description], [People], [Tags]
+    On error, the response will always be: Sorry, there was a problem. [Error]
+    You can specify the date format and timezone for [Due Date].
+    
+    KeepUp reads the created reminder back, then offers one quick chance to correct it
+    or add a due date, tag, or person on the same satellite.
+  domain: automation
+  source_url: "https://github.com/vasatismart/Keepup-Reminder-Home-Assistant-Blueprints/blob/main/blueprints/automation/keepup_reminder/keepup_assist_add_reminder.yaml"
+  input:
+    include_usage_tips:
+      name: "Include usage tips"
+      description: "Include instructions for changing or confirming a reminder in the follow-up prompt."
+      default: true
+      selector:
+        boolean: {}
+    enable_response:
+      name: "Enable spoken response"
+      description: "If enabled, a response will be delivered after the reminder is added."
+      default: true
+      selector:
+        boolean: {}
+    success_response:
+      name: "Success Response Message"
+      description: |
+        Customize the response on success. You can use these placeholders:
+        [Title], [Due Date], [Priority], [Description], [People], [Tags]
+        Example: Added [Title] for [Due Date].
+      default: "Added [Title] for [Due Date]."
+      selector:
+        text: {}
+    date_format:
+      name: "Date Format"
+      description: "Format for displaying due dates (default: %b %d, %I:%M %p = 'Jan 20, 02:30 PM')"
+      default: "%b %d, %I:%M %p"
+      selector:
+        text: {}
+    timezone:
+      name: "Timezone"
+      description: "Timezone for displaying due dates. Examples: America/Chicago, America/New_York, Europe/London, Asia/Tokyo. Leave empty to use Home Assistant's configured timezone."
+      default: ""
+      selector:
+        text: {}
+
+mode: queued
+
+trigger:
+  - platform: conversation
+    command: "Remind {Reminder}"
+    id: assist_command_triggered
+  - platform: conversation
+    command: "Update reminder {Reply}"
+    id: assist_followup_triggered
+
+# No top-level condition: all logic is handled in the choose block
+
+action:
+  - choose:
+      # Branch 1: Handle the initial voice command
+      - conditions:
+          - condition: trigger
+            id: assist_command_triggered
+        sequence:
+          - variables:
+              reminder_text: "{{ trigger.slots.Reminder }}"
+              conversation_id: >-
+                {{ trigger.user_input.conversation_id if trigger.user_input is defined and trigger.user_input.conversation_id is defined and trigger.user_input.conversation_id else (trigger.conversation_id if trigger.conversation_id is defined and trigger.conversation_id else '') }}
+              text_to_send: "Remind {{ reminder_text }}"
+          - service: keepup_reminder.add_reminder_natural
+            data:
+              text: "{{ text_to_send }}"
+              conversation_id: "{{ conversation_id }}"
+            response_variable: create_result
+          - service: keepup_reminder.format_datetime
+            data:
+              datetime: >-
+                {{ (create_result.get('reminder', {}).get('due_date_iso')
+                    or create_result.get('reminder', {}).get('due_date')
+                    or '') if create_result is defined else '' }}
+              date_format: !input date_format
+              timezone: !input timezone
+            response_variable: formatted_date_result
+          - variables:
+              result: "{{ create_result if create_result is defined else {'error': 'No response from KeepUp.'} }}"
+              reminder: "{{ result.reminder if result is defined and result.reminder is defined else dict() }}"
+              missing_due_date: "{{ reminder is defined and not reminder.get('due_date') }}"
+              missing_tags: "{{ reminder is defined and not (reminder.get('tag_names') or reminder.get('tag_ids')) }}"
+              missing_people: "{{ reminder is defined and not (reminder.get('person_names') or reminder.get('person_ids')) }}"
+              # Blueprint input variables for use in templates
+              include_usage_tips_var: !input include_usage_tips
+              enable_response_var: !input enable_response
+              success_response_var: !input success_response
+              formatted_due_date: >-
+                {{ formatted_date_result.get('formatted_date', '')
+                   if formatted_date_result is defined else '' }}
+              # People and tags as comma-separated names
+              people: >-
+                {% if reminder is defined and reminder.get('person_names') %}
+                  {{ reminder.person_names | join(', ') }}
+                {% else %}
+                  {{ '' }}
+                {% endif %}
+              tags: >-
+                {% if reminder is defined and reminder.get('tag_names') %}
+                  {{ reminder.tag_names | join(', ') }}
+                {% else %}
+                  {{ '' }}
+                {% endif %}
+              # Build the success message by replacing placeholders
+              success_message: >-
+                {% set msg = success_response_var if success_response_var is defined else 'Added [Title].' %}
+                {% set replacements = {
+                  '[Title]': reminder.get('title', '') if reminder is defined else '',
+                  '[Due Date]': formatted_due_date if formatted_due_date is defined else '',
+                  '[Priority]': reminder.get('priority', '') if reminder is defined else '',
+                  '[Description]': reminder.get('description', '') if reminder is defined else '',
+                  '[People]': people if people is defined else '',
+                  '[Tags]': tags if tags is defined else ''
+                } %}
+                {% set ns = namespace(message=msg) %}
+                {% for k, v in replacements.items() %}
+                  {% set ns.message = ns.message.replace(k, v | string | default('', true)) %}
+                {% endfor %}
+                {{ ns.message.replace(' for .', '.').replace(' for  .', '.').replace('  ', ' ') }}
+              followup_question: >-
+                {{ success_message | trim }}{% if include_usage_tips_var %} Change it, or add a due date, tag, or person. Say done if right.{% endif %}
+              followup_text_prompt: >-
+                {{ success_message | trim }}{% if include_usage_tips_var %} To change it or add details, say "update reminder" followed by the change.{% endif %}
+              error_message: >-
+                Sorry, there was a problem. {{ result.get('error', 'Unknown error.') }}
+              # Keep the original conversation ID so the follow-up services stay tied to the same Assist thread.
+              conversation_id: "{{ conversation_id }}"
+          - choose:
+              - conditions:
+                  - condition: template
+                    value_template: >-
+                      {{ (enable_response_var | bool) and (result.get('success', false) | bool) and (reminder.get('id', 0) | int(0)) > 0 }}
+                sequence:
+                  - service: keepup_reminder.register_followup
+                    data:
+                      reminder_id: "{{ reminder.get('id') }}"
+                      conversation_id: "{{ conversation_id }}"
+                      missing_due_date: true
+                      missing_tags: true
+                      missing_people: true
+                      allow_title_correction: true
+                      single_turn: true
+          - choose:
+              - conditions:
+                  - condition: template
+                    value_template: >-
+                      {{ enable_response_var and conversation_id is defined and conversation_id != '' and conversation_id != 'None' }}
+                sequence:
+                  - choose:
+                      - conditions:
+                          - condition: template
+                            value_template: "{{ not (result.get('success', false) | bool) }}"
+                        sequence:
+                          - set_conversation_response: "{{ error_message }}"
+                      - conditions:
+                          - condition: template
+                            value_template: "{{ (result.get('success', false) | bool) and not (trigger.satellite_id is defined and trigger.satellite_id) }}"
+                        sequence:
+                          - set_conversation_response: "{{ followup_text_prompt }}"
+          - choose:
+              - conditions:
+                  - condition: template
+                    value_template: >-
+                      {{ (result.get('success', false) | bool)
+                         and (enable_response_var | bool)
+                         and trigger.satellite_id is defined
+                         and ((trigger.satellite_id | default('', true) | string | trim | length) > 0) }}
+                sequence:
+                  - service: assist_satellite.ask_question
+                    target:
+                      entity_id: "{{ trigger.satellite_id }}"
+                    data:
+                      question: "{{ followup_question }}"
+                    response_variable: followup_answer
+                  - variables:
+                      followup_text: "{{ followup_answer.sentence if followup_answer is defined and followup_answer.sentence is defined else '' }}"
+                      followup_text_clean: "{{ followup_text | replace('\n', ' ') | trim }}"
+                      followup_text_lower: "{{ followup_text_clean | lower }}"
+                  - choose:
+                      - conditions:
+                          - condition: template
+                            value_template: >-
+                              {{ followup_text_clean != '' and followup_text_lower not in ['done', 'right', 'correct', 'good', 'looks good', 'that is right', "that's right", 'skip', 'no', 'no thanks', 'cancel', 'never mind', 'nevermind'] }}
+                        sequence:
+                          - service: keepup_reminder.process_followup_reply
+                            data:
+                              text: "{{ followup_text_clean }}"
+                              conversation_id: "{{ conversation_id }}"
+                              reminder_id: "{{ reminder.get('id') }}"
+                            response_variable: followup_result
+                          - choose:
+                              - conditions:
+                                  - condition: template
+                                    value_template: "{{ (followup_result.get('handled', false) | bool) and conversation_id is defined and conversation_id != '' }}"
+                                sequence:
+                                  - service: assist_satellite.announce
+                                    target:
+                                      entity_id: "{{ trigger.satellite_id }}"
+                                    data:
+                                      message: "{{ followup_result.get('message', 'Got it.') }}"
+                                    continue_on_error: true
+                                  - set_conversation_response: "{{ followup_result.get('message', 'Got it.') }}"
+                      - conditions:
+                          - condition: template
+                            value_template: >-
+                              {{ followup_text_clean == '' or followup_text_lower in ['done', 'right', 'correct', 'good', 'looks good', 'that is right', "that's right", 'skip', 'no', 'no thanks', 'cancel', 'never mind', 'nevermind'] }}
+                        sequence:
+                          - service: keepup_reminder.clear_followup
+                            data:
+                              reminder_id: "{{ reminder.get('id') }}"
+                              conversation_id: "{{ conversation_id }}"
+                          - set_conversation_response: "Okay."
+
+      # Branch 2: Handle a phone/text Assist continuation without a satellite.
+      - conditions:
+          - condition: trigger
+            id: assist_followup_triggered
+        sequence:
+          - variables:
+              followup_text: "{{ trigger.slots.Reply | default('', true) | trim }}"
+              followup_text_lower: "{{ trigger.slots.Reply | default('', true) | trim | lower }}"
+              conversation_id: >-
+                {{ trigger.user_input.conversation_id if trigger.user_input is defined and trigger.user_input.conversation_id is defined and trigger.user_input.conversation_id else (trigger.conversation_id if trigger.conversation_id is defined and trigger.conversation_id else '') }}
+          - choose:
+              - conditions:
+                  - condition: template
+                    value_template: >-
+                      {{ followup_text_lower in ['done', 'right', 'correct', 'good', 'looks good', 'that is right', "that's right", 'skip', 'cancel', 'never mind', 'nevermind'] }}
+                sequence:
+                  - service: keepup_reminder.clear_followup
+                    data:
+                      conversation_id: "{{ conversation_id }}"
+                    response_variable: clear_result
+                  - set_conversation_response: >-
+                      {{ 'Okay.' if (clear_result.get('cleared', false) | bool) else 'I do not have a recent reminder waiting for an update.' }}
+            default:
+              - service: keepup_reminder.process_followup_reply
+                data:
+                  text: "{{ followup_text }}"
+                  conversation_id: "{{ conversation_id }}"
+                response_variable: followup_result
+              - set_conversation_response: >-
+                  {% if followup_result.get('handled', false) | bool %}
+                    {{ followup_result.get('message', 'Got it. Updated your reminder.') }}
+                  {% elif followup_result.get('error') == 'No pending follow-up' %}
+                    I do not have a recent reminder waiting for an update.
+                  {% else %}
+                    {{ followup_result.get('error', 'I could not update that reminder.') }}
+                  {% endif %}
+
+# This blueprint always sends 'Remind' + the reminder text to the parser.
+# Satellites answer the scoped question directly. Phone/text Assist uses
+# "Update reminder ..." so ordinary Assist commands are not intercepted.

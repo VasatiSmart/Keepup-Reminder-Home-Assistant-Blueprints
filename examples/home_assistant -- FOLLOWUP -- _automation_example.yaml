@@ -1,0 +1,49 @@
+# Home Assistant Automation Example for KeepUp Followup Processing
+# Add this to your Home Assistant automations.yaml or create a new automation
+
+# Option 1: Process followups every minute
+- alias: "KeepUp Followup Processing"
+  description: "Process KeepUp reminders that need followup"
+  trigger:
+    - platform: time_pattern
+      minutes: "/1"  # Every minute
+  action:
+    - service: rest_command.keepup_process_followups
+      data: {}
+
+# Option 2: Process followups every 5 minutes (more efficient)
+- alias: "KeepUp Followup Processing (5min)"
+  description: "Process KeepUp reminders that need followup every 5 minutes"
+  trigger:
+    - platform: time_pattern
+      minutes: "/5"  # Every 5 minutes
+  action:
+    - service: rest_command.keepup_process_followups
+      data: {}
+
+# Option 3: Process followups when system starts
+- alias: "KeepUp Followup Processing on Startup"
+  description: "Process followups when Home Assistant starts"
+  trigger:
+    - platform: homeassistant
+      event: start
+  action:
+    - service: rest_command.keepup_process_followups
+      data: {}
+
+# REST Command Configuration (add to configuration.yaml)
+# rest_command:
+#   keepup_process_followups:
+#     url: "http://keepup_reminder:11446/scheduler/followups"
+#     method: GET
+#   keepup_followup_status:
+#     url: "http://keepup_reminder:11446/scheduler/status"
+#     method: GET
+
+# Example sensor to monitor followup status
+# sensor:
+#   - platform: rest
+#     name: "KeepUp Followup Status"
+#     resource: "http://keepup_reminder:11446/scheduler/status"
+#     scan_interval: 300  # Check every 5 minutes
+#     value_template: "{{ value_json.pending_count }}" 

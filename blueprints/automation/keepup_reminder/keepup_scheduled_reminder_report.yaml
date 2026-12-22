@@ -1,0 +1,595 @@
+# =============================================================================
+# KEEPUP REMINDER - CONFIGURABLE REPORT BLUEPRINT
+# =============================================================================
+#
+# WHAT THIS BLUEPRINT DOES:
+# - Sends configurable reminder reports on daily, weekly, or custom schedules
+# - Supports past due, due today, upcoming, due this week, high priority,
+#   completed today, completion rate, and productivity tips sections
+# - Lets you choose compact, standard, or detailed output
+# - Supports person/tag/priority/search filtering
+# - Sends one mobile notification with a readable sectioned layout
+#
+# =============================================================================
+
+blueprint:
+  name: "KeepUp Reminder Report"
+  description: |
+    Send configurable reminder reports to your mobile device, either on a schedule or when
+    one or more triggers occur. In Trigger mode, add one or more triggers in the visual editor;
+    choose a Template trigger when the report should run as soon as its template becomes true.
+    In Scheduled mode, enter weekdays or month days in Days and 24-hour times in Times.
+    Example: Days 'mon, wed, 28, 30' and Times '6:00, 11:45, 14:25, 18:00'.
+    Choose the kinds of reminder data you want and how much detail to include.
+    Supports compact, standard, and detailed layouts with past due, due today, upcoming,
+    due this week, high priority, completed today, completion rate, and productivity tips.
+  domain: automation
+  source_url: "https://github.com/vasatismart/Keepup-Reminder-Home-Assistant-Blueprints/blob/main/blueprints/automation/keepup_reminder/keepup_scheduled_reminder_report.yaml"
+  homeassistant:
+    min_version: "2024.10.0"
+  input:
+    phone_notification_group:
+      name: "Phone Notification Group"
+      description: "Visual group for notifications on the phone. This is not a recipient group; recipients are selected with Device to notify."
+      default: "keepup"
+      selector:
+        text: {}
+    phone_notification_channel:
+      name: "Phone Notification Channel"
+      description: "Android notification-settings category for these alerts. Android lets you configure sound and other behavior per channel; iOS does not use Android channels."
+      default: "Reminder"
+      selector:
+        text: {}
+    notify_device:
+      name: "Device to notify"
+      description: "Device needs to run the official Home Assistant app to receive notifications."
+      selector:
+        device:
+          filter:
+            integration: mobile_app
+
+    run_mode:
+      name: "Run Mode"
+      description: "Scheduled sends at selected days and times. Trigger sends when a selected trigger fires."
+      default: "scheduled"
+      selector:
+        select:
+          options:
+            - "scheduled"
+            - "trigger"
+
+    days:
+      name: "Days"
+      description: "Scheduled mode only. Comma-separated weekdays (mon–sun), month days (1–31), or a mix, e.g. 'mon, wed, 28, 30'."
+      default: "mon, tue, wed, thu, fri, sat, sun"
+      visible:
+        - field: run_mode
+          value: "scheduled"
+      selector:
+        text: {}
+
+    times:
+      name: "Times"
+      description: "Scheduled mode only. Comma-separated 24-hour times, e.g. '6:00, 11:45, 14:25, 18:00'."
+      default: "08:00"
+      visible:
+        - field: run_mode
+          value: "scheduled"
+      selector:
+        text: {}
+
+    custom_triggers:
+      name: "Triggers"
+      description: "Trigger mode only. Add one or more triggers. Choose Template to run when its template changes to true."
+      default: []
+      visible:
+        - field: run_mode
+          value: "trigger"
+      selector:
+        trigger: {}
+
+    report_title:
+      name: "Report Title"
+      description: "Title template. Use [Mode] for Scheduled or Triggered."
+      default: "KeepUp [Mode] Report"
+      selector:
+        text: {}
+
+    detail_level:
+      name: "Detail Level"
+      description: "How much detail to show in the report body."
+      default: "compact"
+      selector:
+        select:
+          options:
+            - "compact"
+            - "standard"
+            - "detailed"
+
+    section_item_limit:
+      name: "Items Per Section"
+      description: "Maximum number of items to show in each section."
+      default: 3
+      selector:
+        number:
+          min: 1
+          max: 10
+          step: 1
+
+    upcoming_window_value:
+      name: "Upcoming Window Value"
+      description: "How far ahead to look for upcoming reminders."
+      default: 24
+      selector:
+        number:
+          min: 1
+          max: 168
+          step: 1
+
+    upcoming_window_unit:
+      name: "Upcoming Window Unit"
+      description: "Unit for the upcoming window."
+      default: "hours"
+      selector:
+        select:
+          options:
+            - "minutes"
+            - "hours"
+            - "days"
+
+    person_names:
+      name: "Person Names"
+      description: "Comma-separated people to include (leave empty for all)."
+      default: ""
+      selector:
+        text: {}
+
+    tag_names:
+      name: "Tag Names"
+      description: "Comma-separated tags to include (leave empty for all)."
+      default: ""
+      selector:
+        text: {}
+
+    priority_filter:
+      name: "Priority Filter"
+      description: "Only include reminders with this priority (leave empty for all)."
+      default: ""
+      selector:
+        select:
+          options:
+            - ""
+            - "high"
+            - "normal"
+            - "low"
+
+    order_by:
+      name: "Order By"
+      description: "How to order reminders in the report."
+      default: "due_soonest"
+      selector:
+        select:
+          options:
+            - "due_soonest"
+            - "due_latest"
+            - "priority_high"
+            - "priority_low"
+            - "created_at"
+            - "random"
+
+    max_reminders:
+      name: "Maximum Reminders"
+      description: "Maximum number of reminders to fetch (0 = no limit, up to backend limit)."
+      default: 100
+      selector:
+        number:
+          min: 0
+          max: 1000
+          step: 1
+
+    search_text:
+      name: "Search Text"
+      description: "Optional free-text search filter."
+      default: ""
+      selector:
+        text: {}
+
+    show_past_due:
+      name: "Show Past Due"
+      description: "Include a past-due section."
+      default: true
+      selector:
+        boolean: {}
+
+    show_due_today:
+      name: "Show Due Today"
+      description: "Include a due-today section."
+      default: true
+      selector:
+        boolean: {}
+
+    show_upcoming:
+      name: "Show Upcoming"
+      description: "Include an upcoming section."
+      default: true
+      selector:
+        boolean: {}
+
+    show_due_this_week:
+      name: "Show Due This Week"
+      description: "Include a due-this-week section."
+      default: false
+      selector:
+        boolean: {}
+
+    show_high_priority:
+      name: "Show High Priority"
+      description: "Include a high-priority section/count. High-priority reminders without due dates are included here."
+      default: true
+      selector:
+        boolean: {}
+
+    show_no_due_date:
+      name: "Show Reminders With No Due Date"
+      description: "Add a section for active reminders without a due date. People and tag filters still apply."
+      default: false
+      selector:
+        boolean: {}
+
+    show_completed_today:
+      name: "Show Completed Today"
+      description: "Include completed-today stats."
+      default: true
+      selector:
+        boolean: {}
+
+    show_completion_rate:
+      name: "Show Completion Rate"
+      description: "Include a completion-rate summary line."
+      default: true
+      selector:
+        boolean: {}
+
+    show_productivity_tips:
+      name: "Show Productivity Tips"
+      description: "Include a short tips section based on the counts."
+      default: false
+      selector:
+        boolean: {}
+
+    include_due_dates:
+      name: "Include Due Dates in Lists"
+      description: "Show due dates in detailed list items."
+      default: true
+      selector:
+        boolean: {}
+
+    include_priorities:
+      name: "Include Priorities in Lists"
+      description: "Show priority labels in detailed list items."
+      default: true
+      selector:
+        boolean: {}
+
+    condition_template:
+      name: "Condition Template"
+      description: "Optional template that must evaluate true before the report can run."
+      default: "{{ true }}"
+      selector:
+        text: {}
+
+mode: queued
+
+trigger:
+  - platform: time_pattern
+    id: report_schedule_tick
+    minutes: "/1"
+    seconds: 0
+  - triggers: !input custom_triggers
+
+variables:
+  notify_device: !input notify_device
+  run_mode: !input run_mode
+  days: !input days
+  times: !input times
+  report_title: !input report_title
+  detail_level: !input detail_level
+  section_item_limit: !input section_item_limit
+  upcoming_window_value: !input upcoming_window_value
+  upcoming_window_unit: !input upcoming_window_unit
+  person_names: !input person_names
+  tag_names: !input tag_names
+  priority_filter: !input priority_filter
+  order_by: !input order_by
+  max_reminders: !input max_reminders
+  search_text: !input search_text
+  show_past_due: !input show_past_due
+  show_due_today: !input show_due_today
+  show_upcoming: !input show_upcoming
+  show_due_this_week: !input show_due_this_week
+  show_high_priority: !input show_high_priority
+  show_no_due_date: !input show_no_due_date
+  show_completed_today: !input show_completed_today
+  show_completion_rate: !input show_completion_rate
+  show_productivity_tips: !input show_productivity_tips
+  include_due_dates: !input include_due_dates
+  include_priorities: !input include_priorities
+  condition_template: !input condition_template
+
+  person_filter: >-
+    {{ person_names.strip() if person_names and person_names.strip() else '' }}
+  tag_filter: >-
+    {{ tag_names.strip() if tag_names and tag_names.strip() else '' }}
+  notification_tag_prefix: >-
+    keepup_reminder_report_{{ run_mode }}_{{ (person_names + '_' + tag_names)|replace(' ', '_')|lower }}
+  run_mode_label: >-
+    {{ 'Triggered' if run_mode == 'trigger' else 'Scheduled' }}
+  upcoming_window_seconds: >-
+    {% set value = upcoming_window_value | int %}
+    {% if upcoming_window_unit == 'minutes' %}
+      {{ value * 60 }}
+    {% elif upcoming_window_unit == 'days' %}
+      {{ value * 86400 }}
+    {% else %}
+      {{ value * 3600 }}
+    {% endif %}
+  current_time_hhmm: "{{ now().strftime('%H:%M') }}"
+  current_day_short: "{{ now().strftime('%a') | lower }}"
+  current_day_of_month: "{{ now().day | string }}"
+
+condition:
+  - condition: template
+    value_template: !input condition_template
+  - condition: template
+    value_template: >-
+      {% if trigger.id == 'report_schedule_tick' %}
+        {% if run_mode != 'scheduled' %}
+          false
+        {% else %}
+          {% set ns = namespace(day_ok=false, time_ok=false) %}
+          {% set day_tokens = days.split(',') | map('trim') | map('lower') | reject('eq', '') | list %}
+          {% for day in day_tokens %}
+            {% if day[:3] == current_day_short or day == current_day_of_month %}
+              {% set ns.day_ok = true %}
+            {% endif %}
+          {% endfor %}
+          {% for item in times.split(',') | map('trim') | reject('eq', '') | list %}
+            {% set pieces = item.split(':') %}
+            {% if pieces | length >= 2 and ('%02d:%02d' | format(pieces[0] | int, pieces[1] | int)) == current_time_hhmm %}
+              {% set ns.time_ok = true %}
+            {% endif %}
+          {% endfor %}
+          {{ ns.day_ok and ns.time_ok }}
+        {% endif %}
+      {% else %}
+        {{ run_mode == 'trigger' }}
+      {% endif %}
+
+action:
+  - service: keepup_reminder.get_reminders
+    data:
+      action_id: "keepup.scheduled_reminder_report"
+      person_ids: "{{ person_filter }}"
+      tag_ids: "{{ tag_filter }}"
+      priority: "{{ priority_filter }}"
+      order_by: "{{ order_by }}"
+      limit: "{{ max_reminders if max_reminders > 0 else 1000 }}"
+      search: "{{ search_text }}"
+    response_variable: reminders_response
+
+  - choose:
+      - conditions:
+          - condition: template
+            value_template: >-
+              {{ reminders_response.reminders is defined and
+                 (reminders_response.reminders | length > 0) }}
+        sequence:
+          - domain: mobile_app
+            type: notify
+            device_id: !input notify_device
+            title: >-
+              {% set title = report_title | replace('[Mode]', run_mode_label) %}
+              {{ title }}
+            message: >-
+              {% set reminders = reminders_response.reminders %}
+              {% set ns = namespace(lines=[], past_due=[], due_today=[], upcoming=[], due_this_week=[], high_priority=[], no_due_date=[], completed_today=[]) %}
+              {% set now_ts = as_timestamp(now()) %}
+              {% set today_start = as_timestamp(now().replace(hour=0, minute=0, second=0, microsecond=0)) %}
+              {% set tomorrow_start = as_timestamp(now().replace(hour=0, minute=0, second=0, microsecond=0) + timedelta(days=1)) %}
+              {% set week_end = as_timestamp(now().replace(hour=0, minute=0, second=0, microsecond=0) - timedelta(days=now().weekday()) + timedelta(days=7)) %}
+              {% set upcoming_end = now_ts + (upcoming_window_seconds | int) %}
+              {% for reminder in reminders %}
+                {% set due = reminder.due_date | as_datetime if reminder.due_date is defined and reminder.due_date else none %}
+                {% set due_ts = as_timestamp(due) if due else none %}
+                {% set completed = reminder.completed | default(false) %}
+                {% set completed_at = reminder.completed_at | as_datetime if reminder.completed_at is defined and reminder.completed_at else none %}
+                {% set completed_ts = as_timestamp(completed_at) if completed_at else none %}
+                {% if show_high_priority and reminder.priority is defined and reminder.priority == 'high' and not completed %}
+                  {% set ns.high_priority = ns.high_priority + [reminder] %}
+                {% endif %}
+                {% if show_no_due_date and due_ts is none and not completed %}
+                  {% set ns.no_due_date = ns.no_due_date + [reminder] %}
+                {% endif %}
+                {% if show_past_due and due_ts is not none and due_ts < now_ts and not completed %}
+                  {% set ns.past_due = ns.past_due + [reminder] %}
+                {% endif %}
+                {% if show_due_today and due_ts is not none and due_ts >= today_start and due_ts < tomorrow_start and not completed %}
+                  {% set ns.due_today = ns.due_today + [reminder] %}
+                {% endif %}
+                {% if show_upcoming and due_ts is not none and due_ts > now_ts and due_ts <= upcoming_end and not completed %}
+                  {% set ns.upcoming = ns.upcoming + [reminder] %}
+                {% endif %}
+                {% if show_due_this_week and due_ts is not none and due_ts >= today_start and due_ts < week_end and not completed %}
+                  {% set ns.due_this_week = ns.due_this_week + [reminder] %}
+                {% endif %}
+                {% if show_completed_today %}
+                  {% set completion_records = reminder.completions | default([], true) %}
+                  {% if completion_records | length > 0 %}
+                    {% for completion in completion_records %}
+                      {% set completed_at = completion.completed_at | as_datetime if completion.completed_at is defined and completion.completed_at else none %}
+                      {% set completed_ts = as_timestamp(completed_at) if completed_at else none %}
+                      {% if completed_ts is not none and completed_ts >= today_start and completed_ts < tomorrow_start %}
+                        {% set ns.completed_today = ns.completed_today + [{'title': reminder.title, 'completed_at': completion.completed_at}] %}
+                      {% endif %}
+                    {% endfor %}
+                  {% elif completed and reminder.completed_at is defined and reminder.completed_at %}
+                    {% set completed_ts = as_timestamp(reminder.completed_at | as_datetime) %}
+                    {% if completed_ts >= today_start and completed_ts < tomorrow_start %}
+                      {% set ns.completed_today = ns.completed_today + [{'title': reminder.title, 'completed_at': reminder.completed_at}] %}
+                    {% endif %}
+                  {% endif %}
+                {% endif %}
+              {% endfor %}
+
+              {% set compact = detail_level == 'compact' %}
+              {% set detailed = detail_level == 'detailed' %}
+              {% set total_active = reminders | rejectattr('completed', 'equalto', true) | list | length %}
+              {% set completion_rate = 100 if total_active == 0 and (reminders | length) > 0 else (((ns.completed_today | length) / total_active * 100) | round(0) | int if total_active > 0 else 0) %}
+
+              {% if show_past_due and ns.past_due | length > 0 %}
+                {% set ns.lines = ns.lines + ['Past due: ' ~ (ns.past_due | length)] %}
+                {% if not compact %}
+                  {% for reminder in ns.past_due[:section_item_limit | int] %}
+                    {% set item = '- ' ~ reminder.title %}
+                    {% if detailed and include_due_dates and reminder.due_date is defined and reminder.due_date %}
+                      {% set item = item ~ ' (' ~ ((reminder.due_date | as_datetime | as_local).strftime('%b %d, %I:%M %p')) ~ ')' %}
+                    {% endif %}
+                    {% if detailed and include_priorities and reminder.priority is defined and reminder.priority %}
+                      {% set item = item ~ ' [' ~ reminder.priority ~ ']' %}
+                    {% endif %}
+                    {% set ns.lines = ns.lines + [item] %}
+                  {% endfor %}
+                  {% if (ns.past_due | length) > (section_item_limit | int) %}
+                    {% set ns.lines = ns.lines + ['+ ' ~ ((ns.past_due | length) - (section_item_limit | int)) ~ ' more'] %}
+                  {% endif %}
+                {% endif %}
+              {% endif %}
+
+              {% if show_due_today and ns.due_today | length > 0 %}
+                {% set ns.lines = ns.lines + ['Due today: ' ~ (ns.due_today | length)] %}
+                {% if not compact %}
+                  {% for reminder in ns.due_today[:section_item_limit | int] %}
+                    {% set item = '- ' ~ reminder.title %}
+                    {% if detailed and include_due_dates and reminder.due_date is defined and reminder.due_date %}
+                      {% set item = item ~ ' (' ~ ((reminder.due_date | as_datetime | as_local).strftime('%I:%M %p')) ~ ')' %}
+                    {% endif %}
+                    {% if detailed and include_priorities and reminder.priority is defined and reminder.priority %}
+                      {% set item = item ~ ' [' ~ reminder.priority ~ ']' %}
+                    {% endif %}
+                    {% set ns.lines = ns.lines + [item] %}
+                  {% endfor %}
+                  {% if (ns.due_today | length) > (section_item_limit | int) %}
+                    {% set ns.lines = ns.lines + ['+ ' ~ ((ns.due_today | length) - (section_item_limit | int)) ~ ' more'] %}
+                  {% endif %}
+                {% endif %}
+              {% endif %}
+
+              {% if show_upcoming and ns.upcoming | length > 0 %}
+                {% set ns.lines = ns.lines + ['Upcoming (' ~ upcoming_window_value ~ ' ' ~ upcoming_window_unit ~ '): ' ~ (ns.upcoming | length)] %}
+                {% if not compact %}
+                  {% for reminder in ns.upcoming[:section_item_limit | int] %}
+                    {% set item = '- ' ~ reminder.title %}
+                    {% if detailed and include_due_dates and reminder.due_date is defined and reminder.due_date %}
+                      {% set item = item ~ ' (' ~ ((reminder.due_date | as_datetime | as_local).strftime('%b %d, %I:%M %p')) ~ ')' %}
+                    {% endif %}
+                    {% if detailed and include_priorities and reminder.priority is defined and reminder.priority %}
+                      {% set item = item ~ ' [' ~ reminder.priority ~ ']' %}
+                    {% endif %}
+                    {% set ns.lines = ns.lines + [item] %}
+                  {% endfor %}
+                  {% if (ns.upcoming | length) > (section_item_limit | int) %}
+                    {% set ns.lines = ns.lines + ['+ ' ~ ((ns.upcoming | length) - (section_item_limit | int)) ~ ' more'] %}
+                  {% endif %}
+                {% endif %}
+              {% endif %}
+
+              {% if show_due_this_week and ns.due_this_week | length > 0 %}
+                {% set ns.lines = ns.lines + ['Due this week: ' ~ (ns.due_this_week | length)] %}
+                {% if not compact %}
+                  {% for reminder in ns.due_this_week[:section_item_limit | int] %}
+                    {% set item = '- ' ~ reminder.title %}
+                    {% if detailed and include_due_dates and reminder.due_date is defined and reminder.due_date %}
+                      {% set item = item ~ ' (' ~ ((reminder.due_date | as_datetime | as_local).strftime('%b %d, %I:%M %p')) ~ ')' %}
+                    {% endif %}
+                    {% if detailed and include_priorities and reminder.priority is defined and reminder.priority %}
+                      {% set item = item ~ ' [' ~ reminder.priority ~ ']' %}
+                    {% endif %}
+                    {% set ns.lines = ns.lines + [item] %}
+                  {% endfor %}
+                  {% if (ns.due_this_week | length) > (section_item_limit | int) %}
+                    {% set ns.lines = ns.lines + ['+ ' ~ ((ns.due_this_week | length) - (section_item_limit | int)) ~ ' more'] %}
+                  {% endif %}
+                {% endif %}
+              {% endif %}
+
+              {% if show_no_due_date and ns.no_due_date | length > 0 %}
+                {% set ns.lines = ns.lines + ['No due date: ' ~ (ns.no_due_date | length)] %}
+                {% if not compact %}
+                  {% for reminder in ns.no_due_date[:section_item_limit | int] %}
+                    {% set item = '- ' ~ reminder.title %}
+                    {% if detailed and include_priorities and reminder.priority is defined and reminder.priority %}
+                      {% set item = item ~ ' [' ~ reminder.priority ~ ']' %}
+                    {% endif %}
+                    {% set ns.lines = ns.lines + [item] %}
+                  {% endfor %}
+                  {% if (ns.no_due_date | length) > (section_item_limit | int) %}
+                    {% set ns.lines = ns.lines + ['+ ' ~ ((ns.no_due_date | length) - (section_item_limit | int)) ~ ' more'] %}
+                  {% endif %}
+                {% endif %}
+              {% endif %}
+
+              {% if show_high_priority and ns.high_priority | length > 0 %}
+                {% set ns.lines = ns.lines + ['High priority: ' ~ (ns.high_priority | length)] %}
+                {% if detailed and not compact %}
+                  {% for reminder in ns.high_priority[:section_item_limit | int] %}
+                    {% set item = '- ' ~ reminder.title %}
+                    {% if include_due_dates and reminder.due_date is defined and reminder.due_date %}
+                      {% set item = item ~ ' (' ~ ((reminder.due_date | as_datetime | as_local).strftime('%b %d, %I:%M %p')) ~ ')' %}
+                    {% endif %}
+                    {% set ns.lines = ns.lines + [item] %}
+                  {% endfor %}
+                  {% if (ns.high_priority | length) > (section_item_limit | int) %}
+                    {% set ns.lines = ns.lines + ['+ ' ~ ((ns.high_priority | length) - (section_item_limit | int)) ~ ' more'] %}
+                  {% endif %}
+                {% endif %}
+              {% endif %}
+
+              {% if show_completed_today and ns.completed_today | length > 0 %}
+                {% set ns.lines = ns.lines + ['Completed today: ' ~ (ns.completed_today | length)] %}
+                {% if detailed and not compact %}
+                  {% for reminder in ns.completed_today[:section_item_limit | int] %}
+                    {% set item = '- ' ~ reminder.get('title', 'Reminder') %}
+                    {% if reminder.get('completed_at') %}
+                      {% set item = item ~ ' (' ~ ((reminder.get('completed_at') | as_datetime | as_local).strftime('%I:%M %p')) ~ ')' %}
+                    {% endif %}
+                    {% set ns.lines = ns.lines + [item] %}
+                  {% endfor %}
+                  {% if (ns.completed_today | length) > (section_item_limit | int) %}
+                    {% set ns.lines = ns.lines + ['+ ' ~ ((ns.completed_today | length) - (section_item_limit | int)) ~ ' more'] %}
+                  {% endif %}
+                {% endif %}
+              {% endif %}
+
+              {% if show_completion_rate %}
+                {% set ns.lines = ns.lines + ['Completion rate: ' ~ completion_rate ~ '%'] %}
+              {% endif %}
+
+              {% if show_productivity_tips %}
+                {% if ns.past_due | length > 0 %}
+                  {% set ns.lines = ns.lines + ['Tip: Clear past-due items first.'] %}
+                {% endif %}
+                {% if ns.upcoming | length > 0 %}
+                  {% set ns.lines = ns.lines + ['Tip: Get ahead of upcoming reminders.'] %}
+                {% endif %}
+                {% if ns.high_priority | length > 0 %}
+                  {% set ns.lines = ns.lines + ['Tip: Handle high-priority reminders early.'] %}
+                {% endif %}
+              {% endif %}
+
+              {{ ns.lines | join('\n') }}
+            data:
+              channel: !input phone_notification_channel
+              group: !input phone_notification_group
+              sticky: false
+              tag: "{{ notification_tag_prefix }}"
+              priority: "normal"
