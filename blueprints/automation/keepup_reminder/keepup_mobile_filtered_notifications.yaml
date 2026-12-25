@@ -37,6 +37,30 @@ blueprint:
   homeassistant:
     min_version: "2024.10.0"
   input:
+    custom_triggers:
+      name: "Additional Triggers"
+      description: "Optional triggers that supplement the built-in reminder and notification-action events. Add one or more triggers."
+      default: []
+      selector:
+        trigger: {}
+    event_action_id:
+      name: "Reminder Event Action ID"
+      description: "ID used for this blueprint's reminder fetch and for accepting tagged reminder events. Use a different ID for each automation instance if they must stay isolated. Legacy events without an ID are still accepted."
+      default: "keepup.mobile_filtered_notifications"
+      selector:
+        text: {}
+    trigger_name:
+      name: "Trigger Name"
+      description: "Optional label that will be appended to the notification message (useful to see which automation instance fired)."
+      default: ""
+      selector:
+        text: {}
+    make_fetched_due_now:
+      name: "Make Fetched Reminders Due Now"
+      description: "If enabled, reminders returned by this blueprint's fetch (keepup_reminder_reminders) will have their due_date set to ~15 seconds from now."
+      default: false
+      selector:
+        boolean: {}
     notify_device:
       name: "Device to notify"
       selector:
@@ -171,30 +195,6 @@ blueprint:
       default: true
       selector:
         boolean: {}
-    event_action_id:
-      name: "Reminder Event Action ID"
-      description: "ID used for this blueprint's reminder fetch and for accepting tagged reminder events. Use a different ID for each automation instance if they must stay isolated. Legacy events without an ID are still accepted."
-      default: "keepup.mobile_filtered_notifications"
-      selector:
-        text: {}
-    trigger_name:
-      name: "Trigger Name"
-      description: "Optional label that will be appended to the notification message (useful to see which automation instance fired)."
-      default: ""
-      selector:
-        text: {}
-    make_fetched_due_now:
-      name: "Make Fetched Reminders Due Now"
-      description: "If enabled, reminders returned by this blueprint's fetch (keepup_reminder_reminders) will have their due_date set to ~15 seconds from now."
-      default: false
-      selector:
-        boolean: {}
-    custom_triggers:
-      name: "Additional Triggers"
-      description: "Optional triggers that supplement the built-in reminder and notification-action events. Add one or more triggers."
-      default: []
-      selector:
-        trigger: {}
     condition_template:
       name: "Condition Template"
       description: "Home Assistant template that determines if this automation should run"
