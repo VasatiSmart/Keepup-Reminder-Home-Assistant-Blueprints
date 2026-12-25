@@ -63,12 +63,6 @@ blueprint:
   domain: automation
   source_url: "https://github.com/vasatismart/Keepup-Reminder-Home-Assistant-Blueprints/blob/main/blueprints/automation/keepup_reminder/keepup_assist_add_reminder.yaml"
   input:
-    include_usage_tips:
-      name: "Include usage tips"
-      description: "Include instructions for changing or confirming a reminder in the follow-up prompt."
-      default: true
-      selector:
-        boolean: {}
     enable_response:
       name: "Enable spoken response"
       description: "If enabled, a response will be delivered after the reminder is added."
@@ -84,6 +78,12 @@ blueprint:
       default: "Added [Title] for [Due Date]."
       selector:
         text: {}
+    include_usage_tips:
+      name: "Include usage tips"
+      description: "Include instructions for changing or confirming a reminder in the follow-up prompt."
+      default: true
+      selector:
+        boolean: {}
     date_format:
       name: "Date Format"
       description: "Format for displaying due dates (default: %b %d, %I:%M %p = 'Jan 20, 02:30 PM')"

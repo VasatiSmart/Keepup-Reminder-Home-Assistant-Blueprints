@@ -33,6 +33,16 @@ blueprint:
         entity:
           domain: calendar
 
+    priority:
+      name: "Imported reminder priority"
+      default: "normal"
+      selector:
+        select:
+          options:
+            - low
+            - normal
+            - high
+
     tag_ids:
       name: "KeepUp tags"
       description: "Existing KeepUp tag names or IDs, separated by commas."
@@ -46,16 +56,6 @@ blueprint:
       default: ""
       selector:
         text: {}
-
-    priority:
-      name: "Imported reminder priority"
-      default: "normal"
-      selector:
-        select:
-          options:
-            - low
-            - normal
-            - high
 
     lookahead_hours:
       name: "Import window"

@@ -35,18 +35,6 @@ blueprint:
   homeassistant:
     min_version: "2023.8.0"
   input:
-    phone_notification_group:
-      name: "Phone Notification Group"
-      description: "Visual group for notifications on the phone. This is not a recipient group; recipients are selected with the device settings below."
-      default: "keepup"
-      selector:
-        text: {}
-    phone_notification_channel:
-      name: "Phone Notification Channel"
-      description: "Android notification-settings category for these alerts. Android lets you configure sound and other behavior per channel; iOS does not use Android channels."
-      default: "Reminder"
-      selector:
-        text: {}
     overdue_sensor:
       name: "Overdue Sensor"
       description: "KeepUp sensor to monitor. The system sensor works for all reminders, and person/tag overdue sensors work too."
@@ -77,20 +65,6 @@ blueprint:
           max: 100
           step: 1
           mode: box
-
-    condition_template:
-      name: "Condition Template"
-      description: "Optional Home Assistant template that must be true before escalation runs. Default is always on."
-      default: "{{ true }}"
-      selector:
-        text: {}
-
-    notification_tag_prefix:
-      name: "Notification Tag Prefix"
-      description: "Base tag used so repeated notifications update the same card instead of stacking forever."
-      default: "keepup_overdue_escalation"
-      selector:
-        text: {}
 
     primary_device:
       name: "Primary Device"
@@ -135,6 +109,18 @@ blueprint:
         device:
           filter:
             integration: mobile_app
+    phone_notification_group:
+      name: "Phone Notification Group"
+      description: "Visual group for notifications on the phone. This is not a recipient group; recipients are selected with the device settings below."
+      default: "keepup"
+      selector:
+        text: {}
+    phone_notification_channel:
+      name: "Phone Notification Channel"
+      description: "Android notification-settings category for these alerts. Android lets you configure sound and other behavior per channel; iOS does not use Android channels."
+      default: "Reminder"
+      selector:
+        text: {}
 
     gentle_age_value:
       name: "Gentle Age Value"
@@ -377,6 +363,13 @@ blueprint:
       selector:
         text: {}
 
+    notification_tag_prefix:
+      name: "Notification Tag Prefix"
+      description: "Base tag used so repeated notifications update the same card instead of stacking forever."
+      default: "keepup_overdue_escalation"
+      selector:
+        text: {}
+
     sticky_notifications:
       name: "Sticky Notifications"
       description: "Keep notifications on screen until the user dismisses them."
@@ -479,6 +472,13 @@ blueprint:
       default: true
       selector:
         boolean: {}
+
+    condition_template:
+      name: "Condition Template"
+      description: "Optional Home Assistant template that must be true before escalation runs. Default is always on."
+      default: "{{ true }}"
+      selector:
+        text: {}
 
 mode: queued
 max_exceeded: silent

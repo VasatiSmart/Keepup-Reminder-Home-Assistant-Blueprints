@@ -42,18 +42,13 @@ blueprint:
   homeassistant:
     min_version: "2023.8.0"
   input:
-    phone_notification_group:
-      name: "Phone Notification Group"
-      description: "Visual group for notifications on the phone. This is not a recipient group; recipients are selected with Device to notify."
-      default: "keepup"
+    notify_device:
+      name: "Device to notify"
+      description: "Device needs to run the official Home Assistant app to receive notifications."
       selector:
-        text: {}
-    phone_notification_channel:
-      name: "Phone Notification Channel"
-      description: "Android notification-settings category for these alerts. Android lets you configure sound and other behavior per channel; iOS does not use Android channels."
-      default: "Reminder"
-      selector:
-        text: {}
+        device:
+          filter:
+            integration: mobile_app
     person_names:
       name: "Person Names"
       description: "Names of people to monitor (comma-separated, leave empty for all reminders)"
@@ -66,13 +61,18 @@ blueprint:
       default: ""
       selector:
         text: {}
-    notify_device:
-      name: "Device to notify"
-      description: "Device needs to run the official Home Assistant app to receive notifications."
+    phone_notification_group:
+      name: "Phone Notification Group"
+      description: "Visual group for notifications on the phone. This is not a recipient group; recipients are selected with Device to notify."
+      default: "keepup"
       selector:
-        device:
-          filter:
-            integration: mobile_app
+        text: {}
+    phone_notification_channel:
+      name: "Phone Notification Channel"
+      description: "Android notification-settings category for these alerts. Android lets you configure sound and other behavior per channel; iOS does not use Android channels."
+      default: "Reminder"
+      selector:
+        text: {}
     notification_title:
       name: "Notification Title"
       description: "Title for the notification (supports [Person], [Tag], [Title] placeholders)"

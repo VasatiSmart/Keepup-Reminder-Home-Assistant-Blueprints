@@ -39,18 +39,6 @@ blueprint:
   homeassistant:
     min_version: "2023.8.0"
   input:
-    phone_notification_group:
-      name: "Phone Notification Group"
-      description: "Visual group for notifications on the phone. This is not a recipient group; recipients are selected with Device to notify."
-      default: "keepup"
-      selector:
-        text: {}
-    phone_notification_channel:
-      name: "Phone Notification Channel"
-      description: "Android notification-settings category for these alerts. Android lets you configure sound and other behavior per channel; iOS does not use Android channels."
-      default: "Reminder"
-      selector:
-        text: {}
     reminder_keywords:
       name: "Reminder Keywords"
       description: "Keywords to match in reminder titles (e.g., 'medication', 'work', 'bedtime'). Leave empty to match all reminders."
@@ -80,6 +68,12 @@ blueprint:
           min: 0
           max: 255
           step: 1
+    only_after_sunset:
+      name: "Only After Sunset"
+      description: "Only trigger lights after sunset"
+      default: false
+      selector:
+        boolean: {}
     tts_service:
       name: "TTS Service"
       description: "Text-to-speech service to use (e.g., tts.cloud_say). Leave empty to disable TTS."
@@ -99,12 +93,18 @@ blueprint:
         device:
           filter:
             integration: mobile_app
-    only_after_sunset:
-      name: "Only After Sunset"
-      description: "Only trigger lights after sunset"
-      default: false
+    phone_notification_group:
+      name: "Phone Notification Group"
+      description: "Visual group for notifications on the phone. This is not a recipient group; recipients are selected with Device to notify."
+      default: "keepup"
       selector:
-        boolean: {}
+        text: {}
+    phone_notification_channel:
+      name: "Phone Notification Channel"
+      description: "Android notification-settings category for these alerts. Android lets you configure sound and other behavior per channel; iOS does not use Android channels."
+      default: "Reminder"
+      selector:
+        text: {}
     # NEW: Conditional template input that defaults to true
     condition_template:
       name: "Condition Template"

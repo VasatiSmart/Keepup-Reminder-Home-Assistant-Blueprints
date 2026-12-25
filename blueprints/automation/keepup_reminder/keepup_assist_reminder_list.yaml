@@ -28,24 +28,15 @@ blueprint:
   homeassistant:
     min_version: "2024.10.0"
   input:
-    include_usage_tips:
-      name: "Include voice-command tips"
-      description: "Append reminders about the available voice commands to each announcement."
-      default: true
+    assist_satellites:
+      name: "Assist Satellites"
+      description: "Select the entity/entities for your Assist satellites to announce reminders."
       selector:
-        boolean: {}
-    event_action_id:
-      name: "Reminder Event Action ID"
-      description: "ID used for this blueprint's reminder fetch and for accepting tagged reminder events. Use a different ID for each automation instance if they must stay isolated. Legacy events without an ID are still accepted."
-      default: "keepup.assist_reminder_list"
-      selector:
-        text: {}
-    custom_triggers:
-      name: "Additional Triggers"
-      description: "Optional triggers that supplement the built-in KeepUp and Assist event triggers. Add one or more triggers."
-      default: []
-      selector:
-        trigger: {}
+        target:
+          entity:
+            domain:
+              - media_player
+              - conversation
     person_names:
       name: "Person Names"
       description: "Names of people to include (comma-separated, leave empty for all)"
@@ -58,75 +49,6 @@ blueprint:
       default: ""
       selector:
         text: {}
-    assist_satellites:
-      name: "Assist Satellites"
-      description: "Select the entity/entities for your Assist satellites to announce reminders."
-      selector:
-        target:
-          entity:
-            domain:
-              - media_player
-              - conversation
-    announcement_title:
-      name: "Announcement Title"
-      description: "Title for the announcement (supports [Person], [Tag], [Count] placeholders)"
-      default: "Reminders: [Count] Due"
-      selector:
-        text: {}
-    include_due_date:
-      name: "Include Due Date"
-      description: "Include the due date in the announcement"
-      default: true
-      selector:
-        boolean: {}
-    include_priority:
-      name: "Include Priority"
-      description: "Include the priority in the announcement"
-      default: true
-      selector:
-        boolean: {}
-    include_description:
-      name: "Include Description"
-      description: "Include the reminder description in the announcement"
-      default: false
-      selector:
-        boolean: {}
-    date_format:
-      name: "Date Format"
-      description: "Format for announcing due dates (default: %b %d, %I:%M %p)"
-      default: "%b %d, %I:%M %p"
-      selector:
-        text: {}
-    timezone:
-      name: "Timezone"
-      description: "Timezone for displaying due dates. Examples: America/Chicago, America/New_York, Europe/London, Asia/Tokyo. Leave empty to use Home Assistant's configured timezone."
-      default: ""
-      selector:
-        text: {}
-    default_postpone_hours:
-      name: "Default Postpone Hours"
-      description: "Default number of hours to postpone (not currently used, kept for compatibility)"
-      default: 1
-      selector:
-        number:
-          min: 1
-          max: 24
-          step: 1
-    condition_template:
-      name: "Condition Template"
-      description: "Use this to automate when the announcements should be made."
-      default: "{{ true }}"
-      selector:
-        text: {}
-    max_reminders:
-      name: "Maximum Reminders"
-      description: "Maximum number of reminders to include in the announcement (0 = no limit)"
-      default: 10
-      selector:
-        number:
-          min: 0
-          max: 100
-          step: 1
     priority_filter:
       name: "Priority Filter"
       description: "Only include reminders with this priority (leave empty for all priorities)"
@@ -151,6 +73,15 @@ blueprint:
             - "priority_low"
             - "created_at"
             - "random"
+    max_reminders:
+      name: "Maximum Reminders"
+      description: "Maximum number of reminders to include in the announcement (0 = no limit)"
+      default: 10
+      selector:
+        number:
+          min: 0
+          max: 100
+          step: 1
     include_completed:
       name: "Include Completed Reminders"
       description: "Include completed reminders in the summary"
@@ -163,6 +94,75 @@ blueprint:
       default: true
       selector:
         boolean: {}
+    announcement_title:
+      name: "Announcement Title"
+      description: "Title for the announcement (supports [Person], [Tag], [Count] placeholders)"
+      default: "Reminders: [Count] Due"
+      selector:
+        text: {}
+    include_due_date:
+      name: "Include Due Date"
+      description: "Include the due date in the announcement"
+      default: true
+      selector:
+        boolean: {}
+    include_priority:
+      name: "Include Priority"
+      description: "Include the priority in the announcement"
+      default: true
+      selector:
+        boolean: {}
+    include_description:
+      name: "Include Description"
+      description: "Include the reminder description in the announcement"
+      default: false
+      selector:
+        boolean: {}
+    include_usage_tips:
+      name: "Include voice-command tips"
+      description: "Append reminders about the available voice commands to each announcement."
+      default: true
+      selector:
+        boolean: {}
+    date_format:
+      name: "Date Format"
+      description: "Format for announcing due dates (default: %b %d, %I:%M %p)"
+      default: "%b %d, %I:%M %p"
+      selector:
+        text: {}
+    timezone:
+      name: "Timezone"
+      description: "Timezone for displaying due dates. Examples: America/Chicago, America/New_York, Europe/London, Asia/Tokyo. Leave empty to use Home Assistant's configured timezone."
+      default: ""
+      selector:
+        text: {}
+    default_postpone_hours:
+      name: "Default Postpone Hours"
+      description: "Default number of hours to postpone (not currently used, kept for compatibility)"
+      default: 1
+      selector:
+        number:
+          min: 1
+          max: 24
+          step: 1
+    event_action_id:
+      name: "Reminder Event Action ID"
+      description: "ID used for this blueprint's reminder fetch and for accepting tagged reminder events. Use a different ID for each automation instance if they must stay isolated. Legacy events without an ID are still accepted."
+      default: "keepup.assist_reminder_list"
+      selector:
+        text: {}
+    custom_triggers:
+      name: "Additional Triggers"
+      description: "Optional triggers that supplement the built-in KeepUp and Assist event triggers. Add one or more triggers."
+      default: []
+      selector:
+        trigger: {}
+    condition_template:
+      name: "Condition Template"
+      description: "Use this to automate when the announcements should be made."
+      default: "{{ true }}"
+      selector:
+        text: {}
 
 mode: queued
 

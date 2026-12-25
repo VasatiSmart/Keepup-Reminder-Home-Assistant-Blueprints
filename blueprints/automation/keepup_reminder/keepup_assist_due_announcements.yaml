@@ -40,12 +40,15 @@ blueprint:
   homeassistant:
     min_version: "2023.8.0"
   input:
-    include_usage_tips:
-      name: "Include voice-command tips"
-      description: "Append reminders about the available voice commands to each announcement."
-      default: true
+    assist_satellites:
+      name: "Assist Satellites"
+      description: "Select the entity/entities for your Assist satellites to announce reminders."
       selector:
-        boolean: {}
+        target:
+          entity:
+            domain:
+              - media_player
+              - conversation
     person_names:
       name: "Person Names"
       description: "Names of people to monitor (comma-separated, leave empty for all reminders)"
@@ -58,15 +61,6 @@ blueprint:
       default: ""
       selector:
         text: {}
-    assist_satellites:
-      name: "Assist Satellites"
-      description: "Select the entity/entities for your Assist satellites to announce reminders."
-      selector:
-        target:
-          entity:
-            domain:
-              - media_player
-              - conversation
     announcement_title:
       name: "Announcement Title"
       description: "Title for the announcement (supports [Person], [Tag], [Title] placeholders)"
@@ -91,18 +85,12 @@ blueprint:
       default: false
       selector:
         boolean: {}
-    date_format:
-      name: "Date Format"
-      description: "Format for displaying due dates (default: %b %d, %I:%M %p)"
-      default: "%b %d, %I:%M %p"
+    include_usage_tips:
+      name: "Include voice-command tips"
+      description: "Append reminders about the available voice commands to each announcement."
+      default: true
       selector:
-        text: {}
-    timezone:
-      name: "Timezone"
-      description: "Timezone for displaying due dates. Examples: America/Chicago, America/New_York, Europe/London, Asia/Tokyo. Leave empty to use Home Assistant's configured timezone."
-      default: ""
-      selector:
-        text: {}
+        boolean: {}
     default_postpone_hours:
       name: "Default Postpone Hours"
       description: "Default number of hours to postpone when user says 'postpone' without specifying hours"
@@ -118,6 +106,18 @@ blueprint:
       default: true
       selector:
         boolean: {}
+    date_format:
+      name: "Date Format"
+      description: "Format for displaying due dates (default: %b %d, %I:%M %p)"
+      default: "%b %d, %I:%M %p"
+      selector:
+        text: {}
+    timezone:
+      name: "Timezone"
+      description: "Timezone for displaying due dates. Examples: America/Chicago, America/New_York, Europe/London, Asia/Tokyo. Leave empty to use Home Assistant's configured timezone."
+      default: ""
+      selector:
+        text: {}
     condition_template:
       name: "Condition Template"
       description: "Use this to automate when the announcements should be made."
