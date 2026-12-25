@@ -1,17 +1,16 @@
 # KeepUp Reminder — Home Assistant blueprints
 
-Nine current automation templates plus two preserved legacy templates, maintained by **Vasatismart**.
+Nine current automation templates, maintained by **Vasatismart**.
 
 ## Import
 
 Install the KeepUp backend and integration first. In Home Assistant, open **Settings → Automations & Scenes → Blueprints → Import Blueprint**. Paste the desired file's GitHub URL from `https://github.com/vasatismart/Keepup-Reminder-Home-Assistant-Blueprints/blob/main/blueprints/automation/keepup_reminder/`, import it, then create and configure an automation from it. Each YAML contains its exact `source_url` for updating after publication.
 
-Use the individual **Import** buttons below. They pre-fill the blueprint import dialog with that YAML file’s URL; the files must be published on GitHub first. There is no whole-repository import action here. Keep the known-issue and legacy status warnings in mind before creating an automation.
+Use the individual **Import** buttons below. They pre-fill the blueprint import dialog with that YAML file’s URL; the files must be published on GitHub first. There is no whole-repository import action here. Review the documented known issues before creating an automation.
 
 | File | Home Assistant display name | Status | Import |
 |---|---|---|---|
-| [DEPRECIATED/keepup_reminder_daily_summary.yaml](blueprints/automation/keepup_reminder/DEPRECIATED/keepup_reminder_daily_summary.yaml) | `KeepUp Reminder - Daily Summary` | Legacy | [![Import keepup_reminder_daily_summary.yaml](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fvasatismart%2FKeepup-Reminder-Home-Assistant-Blueprints%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fkeepup_reminder%2FDEPRECIATED%2Fkeepup_reminder_daily_summary.yaml) |
-| [DEPRECIATED/keepup_reminder_weekly_report.yaml](blueprints/automation/keepup_reminder/DEPRECIATED/keepup_reminder_weekly_report.yaml) | `KeepUp Reminder - Weekly Report` | Legacy | [![Import keepup_reminder_weekly_report.yaml](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fvasatismart%2FKeepup-Reminder-Home-Assistant-Blueprints%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fkeepup_reminder%2FDEPRECIATED%2Fkeepup_reminder_weekly_report.yaml) |
+
 | [keepup_assist_add_reminder.yaml](blueprints/automation/keepup_reminder/keepup_assist_add_reminder.yaml) | `KeepUp: Add Reminders with Assist` | Active | [![Import keepup_assist_add_reminder.yaml](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fvasatismart%2FKeepup-Reminder-Home-Assistant-Blueprints%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fkeepup_reminder%2Fkeepup_assist_add_reminder.yaml) |
 | [keepup_assist_due_announcements.yaml](blueprints/automation/keepup_reminder/keepup_assist_due_announcements.yaml) | `KeepUp: Announce Due Reminders with Assist` | Active | [![Import keepup_assist_due_announcements.yaml](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fvasatismart%2FKeepup-Reminder-Home-Assistant-Blueprints%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fkeepup_reminder%2Fkeepup_assist_due_announcements.yaml) |
 | [keepup_assist_reminder_list.yaml](blueprints/automation/keepup_reminder/keepup_assist_reminder_list.yaml) | `KeepUp: Announce a Reminder List with Assist` | Active | [![Import keepup_assist_reminder_list.yaml](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fvasatismart%2FKeepup-Reminder-Home-Assistant-Blueprints%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fkeepup_reminder%2Fkeepup_assist_reminder_list.yaml) |
@@ -22,7 +21,7 @@ Use the individual **Import** buttons below. They pre-fill the blueprint import 
 | [keepup_scheduled_reminder_report.yaml](blueprints/automation/keepup_reminder/keepup_scheduled_reminder_report.yaml) | `KeepUp Reminder Report` | Active | [![Import keepup_scheduled_reminder_report.yaml](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fvasatismart%2FKeepup-Reminder-Home-Assistant-Blueprints%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fkeepup_reminder%2Fkeepup_scheduled_reminder_report.yaml) |
 | [keepup_smart_home_reminder_actions.yaml](blueprints/automation/keepup_reminder/keepup_smart_home_reminder_actions.yaml) | `KeepUp: Smart-Home Actions for Reminders` | Active | [![Import keepup_smart_home_reminder_actions.yaml](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fvasatismart%2FKeepup-Reminder-Home-Assistant-Blueprints%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fkeepup_reminder%2Fkeepup_smart_home_reminder_actions.yaml) |
 
-`DEPRECIATED/` retains its historical directory spelling to avoid silently renaming legacy files. Prefer the active blueprints for new automations. Configure your actual notification devices, Assist targets, calendars, people and tags; examples are not real device IDs.
+Prefer the active blueprints. Configure your actual notification devices, Assist targets, calendars, people and tags; examples are not real device IDs.
 
 - [Behavior/setup notes](DOCUMENTATION.md)
 - [Conditional-template guide](CONDITIONAL_TEMPLATE_GUIDE.md)
