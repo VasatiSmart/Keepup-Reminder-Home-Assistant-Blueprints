@@ -13,7 +13,7 @@
 # =============================================================================
 
 blueprint:
-  name: "KeepUp Reminder Report"
+  name: "KeepUp: Reminder Report"
   description: |
     Send configurable reminder reports to your mobile device, either on a schedule or when
     one or more triggers occur. In Trigger mode, add one or more triggers in the visual editor;

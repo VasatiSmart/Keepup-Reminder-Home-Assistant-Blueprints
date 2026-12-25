@@ -24,7 +24,7 @@
 # =============================================================================
 
 blueprint:
-  name: "KeepUp: Filtered Mobile Reminder Notifications"
+  name: "KeepUp: Mobile Notification Reminder List"
   description: |
     Sends notifications for reminders matching the specified people or tags
     when the configured template requests them. Creating or editing a reminder
