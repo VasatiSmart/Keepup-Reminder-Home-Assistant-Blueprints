@@ -10,7 +10,6 @@ Use the individual **Import** buttons below. They pre-fill the blueprint import 
 
 | File | Home Assistant display name | Status | Import |
 |---|---|---|---|
-
 | [keepup_assist_add_reminder.yaml](blueprints/automation/keepup_reminder/keepup_assist_add_reminder.yaml) | `KeepUp: Add Reminders with Assist` | Active | [![Import keepup_assist_add_reminder.yaml](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fvasatismart%2FKeepup-Reminder-Home-Assistant-Blueprints%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fkeepup_reminder%2Fkeepup_assist_add_reminder.yaml) |
 | [keepup_assist_due_announcements.yaml](blueprints/automation/keepup_reminder/keepup_assist_due_announcements.yaml) | `KeepUp: Announce Due Reminders with Assist` | Active | [![Import keepup_assist_due_announcements.yaml](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fvasatismart%2FKeepup-Reminder-Home-Assistant-Blueprints%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fkeepup_reminder%2Fkeepup_assist_due_announcements.yaml) |
 | [keepup_assist_reminder_list.yaml](blueprints/automation/keepup_reminder/keepup_assist_reminder_list.yaml) | `KeepUp: Announce a Reminder List with Assist` | Active | [![Import keepup_assist_reminder_list.yaml](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fvasatismart%2FKeepup-Reminder-Home-Assistant-Blueprints%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fkeepup_reminder%2Fkeepup_assist_reminder_list.yaml) |
@@ -26,7 +25,7 @@ Prefer the active blueprints. Configure your actual notification devices, Assist
 - [Behavior/setup notes](DOCUMENTATION.md)
 - [Conditional-template guide](CONDITIONAL_TEMPLATE_GUIDE.md)
 - Example automations are under `examples/`.
-- App repository: `https://github.com/vasatismart/Home-Assistant-Apps`
+- **Vasatismart's Home Assistant Apps**: `https://github.com/vasatismart/Home-Assistant-Apps`
 - Integration: `https://github.com/vasatismart/Keepup-Reminder-Home-Assistant-Integration`
 
 ## Validation and license
