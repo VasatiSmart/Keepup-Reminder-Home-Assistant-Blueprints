@@ -28,6 +28,18 @@ blueprint:
   homeassistant:
     min_version: "2024.10.0"
   input:
+    custom_triggers:
+      name: "Additional Triggers"
+      description: "Optional triggers that supplement the built-in KeepUp and Assist event triggers. Add one or more triggers."
+      default: []
+      selector:
+        trigger: {}
+    event_action_id:
+      name: "Reminder Event Action ID"
+      description: "ID used for this blueprint's reminder fetch and for accepting tagged reminder events. Use a different ID for each automation instance if they must stay isolated. Legacy events without an ID are still accepted."
+      default: "keepup.assist_reminder_list"
+      selector:
+        text: {}
     assist_satellites:
       name: "Assist Satellites"
       description: "Select the entity/entities for your Assist satellites to announce reminders."
@@ -145,18 +157,6 @@ blueprint:
           min: 1
           max: 24
           step: 1
-    event_action_id:
-      name: "Reminder Event Action ID"
-      description: "ID used for this blueprint's reminder fetch and for accepting tagged reminder events. Use a different ID for each automation instance if they must stay isolated. Legacy events without an ID are still accepted."
-      default: "keepup.assist_reminder_list"
-      selector:
-        text: {}
-    custom_triggers:
-      name: "Additional Triggers"
-      description: "Optional triggers that supplement the built-in KeepUp and Assist event triggers. Add one or more triggers."
-      default: []
-      selector:
-        trigger: {}
     condition_template:
       name: "Condition Template"
       description: "Use this to automate when the announcements should be made."
