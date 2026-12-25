@@ -266,7 +266,7 @@ blueprint:
 
     include_priorities:
       name: "Include Priorities in Lists"
-      description: "Show priority labels in detailed list items."
+      description: "Show priority in detailed list items only when it is low or high; normal priority is omitted."
       default: true
       selector:
         boolean: {}
@@ -454,7 +454,7 @@ action:
                     {% if detailed and include_due_dates and reminder.due_date is defined and reminder.due_date %}
                       {% set item = item ~ ' (' ~ ((reminder.due_date | as_datetime | as_local).strftime('%b %d, %I:%M %p')) ~ ')' %}
                     {% endif %}
-                    {% if detailed and include_priorities and reminder.priority is defined and reminder.priority %}
+                    {% if detailed and include_priorities and reminder.priority is defined and reminder.priority in ['low', 'high'] %}
                       {% set item = item ~ ' [' ~ reminder.priority ~ ']' %}
                     {% endif %}
                     {% set ns.lines = ns.lines + [item] %}
@@ -473,7 +473,7 @@ action:
                     {% if detailed and include_due_dates and reminder.due_date is defined and reminder.due_date %}
                       {% set item = item ~ ' (' ~ ((reminder.due_date | as_datetime | as_local).strftime('%I:%M %p')) ~ ')' %}
                     {% endif %}
-                    {% if detailed and include_priorities and reminder.priority is defined and reminder.priority %}
+                    {% if detailed and include_priorities and reminder.priority is defined and reminder.priority in ['low', 'high'] %}
                       {% set item = item ~ ' [' ~ reminder.priority ~ ']' %}
                     {% endif %}
                     {% set ns.lines = ns.lines + [item] %}
@@ -492,7 +492,7 @@ action:
                     {% if detailed and include_due_dates and reminder.due_date is defined and reminder.due_date %}
                       {% set item = item ~ ' (' ~ ((reminder.due_date | as_datetime | as_local).strftime('%b %d, %I:%M %p')) ~ ')' %}
                     {% endif %}
-                    {% if detailed and include_priorities and reminder.priority is defined and reminder.priority %}
+                    {% if detailed and include_priorities and reminder.priority is defined and reminder.priority in ['low', 'high'] %}
                       {% set item = item ~ ' [' ~ reminder.priority ~ ']' %}
                     {% endif %}
                     {% set ns.lines = ns.lines + [item] %}
@@ -511,7 +511,7 @@ action:
                     {% if detailed and include_due_dates and reminder.due_date is defined and reminder.due_date %}
                       {% set item = item ~ ' (' ~ ((reminder.due_date | as_datetime | as_local).strftime('%b %d, %I:%M %p')) ~ ')' %}
                     {% endif %}
-                    {% if detailed and include_priorities and reminder.priority is defined and reminder.priority %}
+                    {% if detailed and include_priorities and reminder.priority is defined and reminder.priority in ['low', 'high'] %}
                       {% set item = item ~ ' [' ~ reminder.priority ~ ']' %}
                     {% endif %}
                     {% set ns.lines = ns.lines + [item] %}
@@ -527,7 +527,7 @@ action:
                 {% if not compact %}
                   {% for reminder in ns.no_due_date[:section_item_limit | int] %}
                     {% set item = '- ' ~ reminder.title %}
-                    {% if detailed and include_priorities and reminder.priority is defined and reminder.priority %}
+                    {% if detailed and include_priorities and reminder.priority is defined and reminder.priority in ['low', 'high'] %}
                       {% set item = item ~ ' [' ~ reminder.priority ~ ']' %}
                     {% endif %}
                     {% set ns.lines = ns.lines + [item] %}

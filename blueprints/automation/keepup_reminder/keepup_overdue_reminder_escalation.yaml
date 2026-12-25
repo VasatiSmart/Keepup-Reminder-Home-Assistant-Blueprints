@@ -329,7 +329,7 @@ blueprint:
 
     include_priority:
       name: "Include Priority"
-      description: "Show reminder priority in the list body."
+      description: "Show priority in the list only when it is low or high; normal priority is omitted."
       default: true
       selector:
         boolean: {}
@@ -602,7 +602,7 @@ action:
                             {% if include_due_date %}
                               {% set line = line ~ ' (due ' ~ ((due | as_local).strftime(date_format)) ~ ')' %}
                             {% endif %}
-                            {% if include_priority %}
+                            {% if include_priority and item.get('priority') in ['low', 'high'] %}
                               {% set line = line ~ ' [' ~ (item.get('priority') if item.get('priority') else 'normal') ~ ']' %}
                             {% endif %}
                             {% set ns.lines = ns.lines + [line] %}
@@ -680,7 +680,7 @@ action:
                         {% if include_due_date %}
                           {% set line = line ~ ' (due ' ~ ((due | as_local).strftime(date_format)) ~ ')' %}
                         {% endif %}
-                        {% if include_priority %}
+                        {% if include_priority and item.get('priority') in ['low', 'high'] %}
                           {% set line = line ~ ' [' ~ (item.get('priority') if item.get('priority') else 'normal') ~ ']' %}
                         {% endif %}
                         {% set ns.lines = ns.lines + [line] %}
@@ -749,7 +749,7 @@ action:
                             {% if include_due_date %}
                               {% set line = line ~ ' (due ' ~ ((due | as_local).strftime(date_format)) ~ ')' %}
                             {% endif %}
-                            {% if include_priority %}
+                            {% if include_priority and item.get('priority') in ['low', 'high'] %}
                               {% set line = line ~ ' [' ~ (item.get('priority') if item.get('priority') else 'normal') ~ ']' %}
                             {% endif %}
                             {% set ns.lines = ns.lines + [line] %}
@@ -827,7 +827,7 @@ action:
                 {% if include_due_date %}
                   {% set line = line ~ ' (due ' ~ ((due | as_local).strftime(date_format)) ~ ')' %}
                 {% endif %}
-                {% if include_priority %}
+                {% if include_priority and item.get('priority') in ['low', 'high'] %}
                   {% set line = line ~ ' [' ~ (item.get('priority') if item.get('priority') else 'normal') ~ ']' %}
                 {% endif %}
                 {% set ns.lines = ns.lines + [line] %}
@@ -896,7 +896,7 @@ action:
                             {% if include_due_date %}
                               {% set line = line ~ ' (due ' ~ ((due | as_local).strftime(date_format)) ~ ')' %}
                             {% endif %}
-                            {% if include_priority %}
+                            {% if include_priority and item.get('priority') in ['low', 'high'] %}
                               {% set line = line ~ ' [' ~ (item.get('priority') if item.get('priority') else 'normal') ~ ']' %}
                             {% endif %}
                             {% set ns.lines = ns.lines + [line] %}
@@ -974,7 +974,7 @@ action:
                 {% if include_due_date %}
                   {% set line = line ~ ' (due ' ~ ((due | as_local).strftime(date_format)) ~ ')' %}
                 {% endif %}
-                {% if include_priority %}
+                {% if include_priority and item.get('priority') in ['low', 'high'] %}
                   {% set line = line ~ ' [' ~ (item.get('priority') if item.get('priority') else 'normal') ~ ']' %}
                 {% endif %}
                 {% set ns.lines = ns.lines + [line] %}
@@ -1043,7 +1043,7 @@ action:
                             {% if include_due_date %}
                               {% set line = line ~ ' (due ' ~ ((due | as_local).strftime(date_format)) ~ ')' %}
                             {% endif %}
-                            {% if include_priority %}
+                            {% if include_priority and item.get('priority') in ['low', 'high'] %}
                               {% set line = line ~ ' [' ~ (item.get('priority') if item.get('priority') else 'normal') ~ ']' %}
                             {% endif %}
                             {% set ns.lines = ns.lines + [line] %}
@@ -1122,7 +1122,7 @@ action:
                 {% if include_due_date %}
                   {% set line = line ~ ' (due ' ~ ((due | as_local).strftime(date_format)) ~ ')' %}
                 {% endif %}
-                {% if include_priority %}
+                {% if include_priority and item.get('priority') in ['low', 'high'] %}
                   {% set line = line ~ ' [' ~ (item.get('priority') if item.get('priority') else 'normal') ~ ']' %}
                 {% endif %}
                 {% set ns.lines = ns.lines + [line] %}

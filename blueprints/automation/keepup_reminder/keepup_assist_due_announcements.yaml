@@ -75,7 +75,7 @@ blueprint:
         boolean: {}
     include_priority:
       name: "Include Priority"
-      description: "Include the priority in the announcement message"
+      description: "Include priority in the announcement only when it is low or high; normal priority is omitted."
       default: true
       selector:
         boolean: {}
@@ -506,7 +506,7 @@ action:
                 {% endif %}
                 
                 {% set message = "" %}
-                {% if include_priority and (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).priority %}
+                {% if include_priority and (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).priority in ['low', 'high'] %}
                   {% set message = message + " Priority: " + (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).priority %}
                 {% endif %}
                 {% if include_due_date and (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).get('due_date') %}
@@ -571,7 +571,7 @@ action:
                 {% endif %}
                 
                 {% set message = "" %}
-                {% if include_priority and (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).priority %}
+                {% if include_priority and (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).priority in ['low', 'high'] %}
                   {% set message = message + " Priority: " + (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).priority %}
                 {% endif %}
                 {% if include_due_date and (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).get('due_date') %}
