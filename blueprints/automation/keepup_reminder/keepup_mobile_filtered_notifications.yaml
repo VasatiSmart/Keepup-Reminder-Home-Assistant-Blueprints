@@ -93,10 +93,16 @@ blueprint:
         text: {}
     notification_title:
       name: "Notification Title"
-      description: "Title for the notification (supports [Person], [Tag], [Count] placeholders)"
+      description: "Title for each notification (supports [Person], [Tag], [Title], and [Count] placeholders). [Title] inserts that reminder's title."
       default: "Reminders: [Count] Due"
       selector:
         text: {}
+    include_title_in_message:
+      name: "Include Reminder Title in Message"
+      description: "When disabled, the reminder title remains in the notification heading but is omitted from the message body."
+      default: true
+      selector:
+        boolean: {}
     include_due_date:
       name: "Include Due Date"
       description: "Include the due date in the notification message"
@@ -222,6 +228,7 @@ variables:
   include_priority: !input include_priority
   include_due_date: !input include_due_date
   include_description: !input include_description
+  include_title_in_message: !input include_title_in_message
   notification_title: !input notification_title
   date_format: !input date_format
   timezone: !input timezone
@@ -557,25 +564,26 @@ action:
                         {% endif %}
                       {% endif %}
                     message: >-
-                      {% set message = (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).title %}
+                      {% set reminder_title = (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).title %}
+                      {% set message = reminder_title if include_title_in_message else '' %}
                       {% if include_priority and (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).priority %}
-                        {% set message = message + " | Priority: " + (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).priority %}
+                        {% set message = message + (" | " if message else "") + "Priority: " + (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).priority %}
                       {% endif %}
                       {% if include_due_date and (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).get('due_date') %}
                         {% if formatted_due_date %}
-                          {% set message = message + " | Due: " + formatted_due_date %}
+                          {% set message = message + (" | " if message else "") + "Due: " + formatted_due_date %}
                         {% else %}
-                          {% set message = message + " | Due: " + (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).due_date %}
+                          {% set message = message + (" | " if message else "") + "Due: " + (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).due_date %}
                         {% endif %}
                       {% endif %}
                       {% if include_description and (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).description %}
-                        {% set message = message + " | " + (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).description %}
+                        {% set message = message + (" | " if message else "") + (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).description %}
                       {% endif %}
                       {% if (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).get('status') == 'overdue' %}
-                        {% set message = message + " | OVERDUE" %}
+                        {% set message = message + (" | " if message else "") + "OVERDUE" %}
                       {% endif %}
                       {% if trigger_name and trigger_name.strip() != '' %}
-                        {% set message = message + " | " + trigger_name %}
+                        {% set message = message + (" | " if message else "") + trigger_name %}
                       {% endif %}
                       {{ message }}
                     data:
@@ -714,23 +722,23 @@ action:
                               {{ repeat.item.title }}
                             {% endif %}
                           message: >-
-                            {% set message = repeat.item.title %}
+                            {% set message = repeat.item.title if include_title_in_message else '' %}
                             {% if include_priority and repeat.item.priority %}
-                              {% set message = message + " | Priority: " + repeat.item.priority %}
+                              {% set message = message + (" | " if message else "") + "Priority: " + repeat.item.priority %}
                             {% endif %}
                             {% if include_due_date and repeat.item.due_date %}
                               {% set parsed_date = repeat.item.due_date | as_datetime %}
                               {% set formatted_date = (parsed_date | as_local).strftime(date_format) if parsed_date else '' %}
-                              {% set message = message + " | Due: " + formatted_date %}
+                              {% set message = message + (" | " if message else "") + "Due: " + formatted_date %}
                             {% endif %}
                             {% if include_description and repeat.item.description %}
-                              {% set message = message + " | " + repeat.item.description %}
+                              {% set message = message + (" | " if message else "") + repeat.item.description %}
                             {% endif %}
                             {% if repeat.item.overdue %}
-                              {% set message = message + " | OVERDUE" %}
+                              {% set message = message + (" | " if message else "") + "OVERDUE" %}
                             {% endif %}
                             {% if trigger_name and trigger_name.strip() != '' %}
-                              {% set message = message + " | " + trigger_name %}
+                              {% set message = message + (" | " if message else "") + trigger_name %}
                             {% endif %}
                             {{ message }}
                           data:
