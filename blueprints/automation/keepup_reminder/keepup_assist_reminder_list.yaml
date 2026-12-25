@@ -168,8 +168,6 @@ mode: queued
 
 trigger:
   - platform: event
-    event_type: keepup_reminder_reminder_followup
-  - platform: event
     event_type: assist_command
   - platform: event
     event_type: keepup_reminder_reminder_completed
@@ -206,7 +204,7 @@ variables:
   
   # Extract reminder ID and command info based on trigger type
   reminder_id: >-
-    {% if (trigger.event.event_type if trigger.platform == 'event' and trigger.event else '') in ['keepup_reminder_reminder_updated','keepup_reminder_reminder_followup'] %}
+    {% if (trigger.event.event_type if trigger.platform == 'event' and trigger.event else '') == 'keepup_reminder_reminder_updated' %}
       {{ (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).id }}
     {% elif (trigger.event.event_type if trigger.platform == 'event' and trigger.event else '') == 'keepup_reminder_reminder_completed' %}
       {{ (trigger.event.data if trigger.platform == 'event' and trigger.event else dict()).id }}
@@ -459,7 +457,7 @@ action:
       # Handle individual reminder updated event
       - conditions:
           - condition: template
-            value_template: "{{ (trigger.event.event_type if trigger.platform == 'event' and trigger.event else '') in ['keepup_reminder_reminder_updated','keepup_reminder_reminder_followup'] }}"
+            value_template: "{{ (trigger.event.event_type if trigger.platform == 'event' and trigger.event else '') == 'keepup_reminder_reminder_updated' }}"
         sequence:
           # Only announce update if reminder is still due (not completed)
           # If completed, condition already returns false so this won't run
