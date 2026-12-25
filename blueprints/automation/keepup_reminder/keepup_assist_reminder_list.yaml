@@ -20,9 +20,9 @@
 blueprint:
   name: "KeepUp: Announce a Reminder List with Assist"
   description: |
-    Announces individual reminders matching the specified people or tags over Home Assistant assist satellites when they are due or updated.
+    Announces one spoken list containing every reminder matching the configured filters over Home Assistant Assist satellites when a selected trigger fires.
     Built-in KeepUp events remain enabled; optionally add one or more triggers using the trigger selector. Existing automations that used the former text-based trigger need their additional triggers selected again after updating.
-    Announcements are automatically updated and cleared as reminders change. This automation runs in queued mode to prevent overlapping announcements.
+    The announcement title is used as an introduction; each matching reminder's name and selected details are spoken in the list. This automation runs in queued mode to prevent overlapping announcements.
   domain: automation
   source_url: "https://github.com/vasatismart/Keepup-Reminder-Home-Assistant-Blueprints/blob/main/blueprints/automation/keepup_reminder/keepup_assist_reminder_list.yaml"
   homeassistant:
@@ -108,7 +108,7 @@ blueprint:
         boolean: {}
     announcement_title:
       name: "Announcement Title"
-      description: "Title for the announcement (supports [Person], [Tag], [Count] placeholders)"
+      description: "Optional introduction for the spoken list (supports [Person], [Tag], and [Count] placeholders). Reminder names and selected details are listed after it."
       default: "Reminders: [Count] Due"
       selector:
         text: {}
@@ -132,7 +132,7 @@ blueprint:
         boolean: {}
     include_usage_tips:
       name: "Include voice-command tips"
-      description: "Append reminders about the available voice commands to each announcement."
+      description: "Append reminders about the available voice commands once at the end of the shared announcement."
       default: true
       selector:
         boolean: {}
@@ -631,62 +631,48 @@ action:
           # Don't announce anything - notification is cleared by integration
           # This handler exists to prevent errors but does nothing
 
-      # Handle service response event (send individual announcements)
+      # Handle service response event (announce one list of matching reminders)
       - conditions:
           - condition: template
             value_template: "{{ trigger.platform == 'event' and trigger.event and (trigger.event.event_type if trigger.platform == 'event' and trigger.event else '') == 'keepup_reminder_reminders' }}"
         sequence:
-          # Send individual announcements for each reminder
-          - repeat:
-              for_each: "{{ actionable_reminders }}"
-              sequence:
-                - service: keepup_reminder.format_datetime
-                  data:
-                    datetime: "{{ repeat.item.get('due_date') or '' }}"
-                    date_format: "{{ date_format }}"
-                    timezone: "{{ timezone }}"
-                  response_variable: formatted_date_result
-                - service: assist_satellite.announce
-                  target: !input assist_satellites
-                  data:
-                    message: >-
-                      {% if announcement_title %}
-                        {% set title = announcement_title %}
-                        {% if person_names.strip() != '' %}
-                          {% set person_list = person_names.split(',') | map('trim') | list %}
-                          {% set title = title | replace('[Person]', person_list[0]) %}
-                        {% endif %}
-                        {% if tag_names.strip() != '' %}
-                          {% set tag_list = tag_names.split(',') | map('trim') | list %}
-                          {% set title = title | replace('[Tag]', tag_list[0]) %}
-                        {% endif %}
-                        {% set title = title | replace('[Title]', repeat.item.title) %}
-                        {% if '[Count]' in title %}
-                          {% set title = title | replace('[Count]', '1') %}
-                        {% endif %}
-                        {{ title }}
-                      {% else %}
-                        {{ repeat.item.title }}
-                      {% endif %}
-                      
-                      {% set message = "" %}
-                      {% if include_priority and repeat.item.priority %}
-                        {% set message = message + " Priority: " + repeat.item.priority %}
-                      {% endif %}
-                      {% if include_due_date and repeat.item.due_date %}
-                        {% set formatted_date = formatted_date_result.get('formatted_date', '') if formatted_date_result is defined and formatted_date_result.get('formatted_date') else repeat.item.due_date %}
-                        {% set message = message + " Due: " + formatted_date %}
-                      {% endif %}
-                      {% if include_description and repeat.item.description %}
-                        {% set message = message + " " + repeat.item.description %}
-                      {% endif %}
-                      {% if repeat.item.overdue %}
-                        {% set message = message + " OVERDUE" %}
-                      {% endif %}
-                      
-                      {{ message }}
-                      
-                      {% if include_usage_tips %} Say "complete reminder" or "postpone reminder" followed by distinctive title words. You can use the numeric reminder ID instead; add a duration in hours when postponing.{% endif %}
+          - condition: template
+            value_template: "{{ actionable_reminders | count > 0 }}"
+          - service: assist_satellite.announce
+            target: !input assist_satellites
+            data:
+              message: >-
+                {% set ns = namespace(title=announcement_title, entries=[]) %}
+                {% if person_names.strip() != '' %}
+                  {% set person_list = person_names.split(',') | map('trim') | list %}
+                  {% set ns.title = ns.title | replace('[Person]', person_list[0]) %}
+                {% endif %}
+                {% if tag_names.strip() != '' %}
+                  {% set tag_list = tag_names.split(',') | map('trim') | list %}
+                  {% set ns.title = ns.title | replace('[Tag]', tag_list[0]) %}
+                {% endif %}
+                {% set ns.title = ns.title | replace('[Count]', actionable_reminders | count | string) %}
+                {% for item in actionable_reminders %}
+                  {% set entry = item.title %}
+                  {% if include_due_date and item.due_date %}
+                    {% set parsed_date = item.due_date | as_datetime %}
+                    {% set shown_date = (parsed_date | as_local).strftime(date_format) if parsed_date else item.due_date %}
+                    {% set entry = entry ~ ', ' ~ shown_date %}
+                  {% endif %}
+                  {% if include_priority and item.priority %}
+                    {% set entry = entry ~ ', ' ~ item.priority ~ ' priority' %}
+                  {% endif %}
+                  {% if include_description and item.description %}
+                    {% set entry = entry ~ ', ' ~ item.description %}
+                  {% endif %}
+                  {% if item.overdue %}
+                    {% set entry = entry ~ ', overdue' %}
+                  {% endif %}
+                  {% set ns.entries = ns.entries + [entry] %}
+                {% endfor %}
+                {% if ns.title | trim %}{{ ns.title | trim }}. {% endif %}
+                {{ ns.entries | join('. ') }}.
+                {% if include_usage_tips %} Say "complete reminder" or "postpone reminder" followed by distinctive title words. You can use the numeric reminder ID instead; add a duration in hours when postponing.{% endif %}
 
       # Handle user-selected triggers - send announcements for all matching reminders
       - conditions:
