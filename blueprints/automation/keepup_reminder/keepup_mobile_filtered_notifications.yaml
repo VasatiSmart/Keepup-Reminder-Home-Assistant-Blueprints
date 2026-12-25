@@ -6,7 +6,7 @@
 # - Sends individual reminder notifications to your mobile device
 # - Clears existing notifications when reminders are completed
 # - Integrates with the Home Assistant mobile app
-# - Supports optional template-triggered runs in addition to reminder events
+# - Supports optional user-selected triggers in addition to reminder events
 # - Supports filtering by person or tag
 #
 # FEATURES:
@@ -17,7 +17,7 @@
 # - Notification replacement so reminders do not stack forever
 #
 # CUSTOMIZATION:
-# - Choose the trigger template or use reminder events
+# - Add one or more triggers alongside built-in reminder events
 # - Select person/tag filters
 # - Choose the notification details to include
 #
@@ -27,14 +27,15 @@ blueprint:
   name: "KeepUp: Mobile Notification Reminder List"
   description: |
     Sends notifications for reminders matching the specified people or tags
-    when the configured template requests them. Creating or editing a reminder
-    does not send a notification. Phone notifications share a configurable visual
+    when built-in reminder events or selected triggers fire. Creating or editing a reminder
+    does not send a notification. Automations using the former text-based trigger need
+    their triggers selected again after updating. Phone notifications share a configurable visual
     group. Action buttons apply to individual reminders, and completion clears
     matching alerts.
   domain: automation
   source_url: "https://github.com/vasatismart/Keepup-Reminder-Home-Assistant-Blueprints/blob/main/blueprints/automation/keepup_reminder/keepup_mobile_filtered_notifications.yaml"
   homeassistant:
-    min_version: "2023.8.0"
+    min_version: "2024.10.0"
   input:
     phone_notification_group:
       name: "Phone Notification Group"
@@ -66,12 +67,12 @@ blueprint:
       default: false
       selector:
         boolean: {}
-    trigger_template:
-      name: "Trigger Template"
-      description: "Template that determines when a list of reminders should be sent."
-      default: ""
+    custom_triggers:
+      name: "Additional Triggers"
+      description: "Optional triggers that supplement the built-in reminder and notification-action events. Add one or more triggers."
+      default: []
       selector:
-        text: {}
+        trigger: {}
     person_names:
       name: "Person Names"
       description: "Names of people to include (comma-separated, leave empty for all)"
@@ -210,8 +211,7 @@ trigger:
     event_type: keepup_reminder_reminder_completed
   - platform: event
     event_type: keepup_reminder_reminders
-  - platform: template
-    value_template: !input trigger_template
+  - triggers: !input custom_triggers
 
 variables:
   event_action_id: !input event_action_id
@@ -483,10 +483,8 @@ condition:
         {% endif %}
       {% elif trigger.platform == 'event' and (trigger.event.event_type if trigger.platform == 'event' and trigger.event else '') == 'keepup_reminder_reminders' %}
         true
-      {% elif trigger.platform == 'template' %}
-        true
       {% else %}
-        false
+        true
       {% endif %}
 
 # --- ACTIONS ---
@@ -754,10 +752,12 @@ action:
                                 title: "Postpone {{ postpone_hours2 }}h"
                                 icon: "mdi:clock-outline"
 
-      # Handle template trigger - send notifications for all matching reminders
+      # Handle user-selected triggers - send notifications for all matching reminders
       - conditions:
           - condition: template
-            value_template: "{{ trigger.platform == 'template' }}"
+            value_template: >-
+              {% set event_type = trigger.event.event_type if trigger.platform == 'event' and trigger.event else '' %}
+              {{ trigger.platform != 'event' or event_type not in ['keepup_reminder_reminder_updated', 'mobile_app_notification_action', 'keepup_reminder_reminder_completed', 'keepup_reminder_reminders'] }}
         sequence:
           # Call the service to get all reminders matching filters
           - service: keepup_reminder.get_reminders

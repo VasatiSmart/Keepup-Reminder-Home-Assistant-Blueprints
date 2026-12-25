@@ -21,11 +21,12 @@ blueprint:
   name: "KeepUp: Announce a Reminder List with Assist"
   description: |
     Announces individual reminders matching the specified people or tags over Home Assistant assist satellites when they are due or updated.
+    Built-in KeepUp events remain enabled; optionally add one or more triggers using the trigger selector. Existing automations that used the former text-based trigger need their additional triggers selected again after updating.
     Announcements are automatically updated and cleared as reminders change. This automation runs in queued mode to prevent overlapping announcements.
   domain: automation
   source_url: "https://github.com/vasatismart/Keepup-Reminder-Home-Assistant-Blueprints/blob/main/blueprints/automation/keepup_reminder/keepup_assist_reminder_list.yaml"
   homeassistant:
-    min_version: "2023.8.0"
+    min_version: "2024.10.0"
   input:
     include_usage_tips:
       name: "Include voice-command tips"
@@ -39,12 +40,12 @@ blueprint:
       default: "keepup.assist_reminder_list"
       selector:
         text: {}
-    trigger_template:
-      name: "Trigger Template"
-      description: "Template that determines when the list of reminders should be announced."
-      default: ""
+    custom_triggers:
+      name: "Additional Triggers"
+      description: "Optional triggers that supplement the built-in KeepUp and Assist event triggers. Add one or more triggers."
+      default: []
       selector:
-        text: {}
+        trigger: {}
     person_names:
       name: "Person Names"
       description: "Names of people to include (comma-separated, leave empty for all)"
@@ -174,8 +175,7 @@ trigger:
     event_type: keepup_reminder_reminder_completed
   - platform: event
     event_type: keepup_reminder_reminders
-  - platform: template
-    value_template: !input trigger_template
+  - triggers: !input custom_triggers
 
 variables:
   include_usage_tips: !input include_usage_tips
@@ -449,10 +449,8 @@ condition:
         {{ 'complete reminder' in command or 'postpone' in command }}
       {% elif trigger.platform == 'event' and (trigger.event.event_type if trigger.platform == 'event' and trigger.event else '') == 'keepup_reminder_reminders' %}
         true
-      {% elif trigger.platform == 'template' %}
-        true
       {% else %}
-        false
+        true
       {% endif %}
 
 # --- ACTIONS ---
@@ -615,10 +613,12 @@ action:
                       
                       {% if include_usage_tips %} Say "complete reminder {{ repeat.item.id }}" to mark as complete, or "postpone reminder {{ repeat.item.id }} X hours" to postpone.{% endif %}
 
-      # Handle template trigger - send announcements for all matching reminders
+      # Handle user-selected triggers - send announcements for all matching reminders
       - conditions:
           - condition: template
-            value_template: "{{ trigger.platform == 'template' }}"
+            value_template: >-
+              {% set event_type = trigger.event.event_type if trigger.platform == 'event' and trigger.event else '' %}
+              {{ trigger.platform != 'event' or event_type not in ['keepup_reminder_reminder_updated', 'keepup_reminder_reminder_followup', 'assist_command', 'keepup_reminder_reminder_completed', 'keepup_reminder_reminders'] }}
         sequence:
           # Call the service to get all reminders matching filters
           - service: keepup_reminder.get_reminders
