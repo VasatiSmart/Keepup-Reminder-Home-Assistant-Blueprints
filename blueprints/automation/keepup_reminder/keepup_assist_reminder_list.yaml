@@ -29,7 +29,7 @@ blueprint:
     min_version: "2024.10.0"
   input:
     custom_triggers:
-      name: "Additional Triggers"
+      name: "Triggers"
       description: "Optional triggers that supplement the built-in KeepUp and Assist event triggers. Add one or more triggers."
       default: []
       selector:
