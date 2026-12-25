@@ -519,34 +519,109 @@ action:
                 
                 {{ message }}
 
-      # Handle assist commands (complete/postpone individual reminders)
+      # Resolve either a numeric ID or title keywords before changing a reminder.
       - conditions:
           - condition: template
             value_template: "{{ (trigger.event.event_type if trigger.platform == 'event' and trigger.event else '') == 'assist_command' and 'complete reminder' in (voice_command_text | lower) }}"
         sequence:
-          - service: keepup_reminder.manage_reminder
+          - service: keepup_reminder.get_reminders
             data:
-              id: "{{ reminder_id | int }}"
-              action: "complete"
-          # Confirm completion via assist
-          - service: assist_satellite.announce
-            target: !input assist_satellites
-            data:
-              message: "Reminder {{ reminder_id }} marked as complete."
+              limit: "1000"
+            response_variable: reminder_lookup
+          - variables:
+              matching_reminders: >-
+                {%- set words = (voice_command_text | lower | replace(',', ' ') | replace('.', ' ')).split() -%}
+                {%- set ns = namespace(after_reminder=false, tokens=[]) -%}
+                {%- for word in words -%}
+                  {%- if word == 'reminder' -%}{%- set ns.after_reminder = true -%}
+                  {%- elif ns.after_reminder and word == 'occurrence' -%}{%- set ns.after_reminder = false -%}
+                  {%- elif ns.after_reminder and word.isdigit() and ns.tokens | length == 0 -%}{%- set ns.tokens = ns.tokens + [word] -%}
+                  {%- elif ns.after_reminder and word.isdigit() -%}
+                  {%- elif ns.after_reminder and word not in ['please', 'the', 'a', 'an'] -%}{%- set ns.tokens = ns.tokens + [word] -%}{%- endif -%}
+                {%- endfor -%}
+                {%- set matches = namespace(items=[]) -%}
+                {%- for item in reminder_lookup.get('reminders', []) if item.get('completed') != true -%}
+                  {%- set title = item.get('title', '') | lower -%}
+                  {%- if ns.tokens | length == 1 and ns.tokens[0].isdigit() -%}
+                    {%- if item.get('id') | string == ns.tokens[0] -%}{%- set matches.items = matches.items + [item] -%}{%- endif -%}
+                  {%- elif ns.tokens | length > 0 -%}
+                    {%- set check = namespace(ok=true) -%}
+                    {%- for token in ns.tokens -%}{%- if token not in title -%}{%- set check.ok = false -%}{%- endif -%}{%- endfor -%}
+                    {%- if check.ok -%}{%- set matches.items = matches.items + [item] -%}{%- endif -%}
+                  {%- endif -%}
+                {%- endfor -%}
+                {{- matches.items -}}
+          - choose:
+              - conditions:
+                  - condition: template
+                    value_template: "{{ matching_reminders | count == 1 }}"
+                sequence:
+                  - service: keepup_reminder.manage_reminder
+                    data:
+                      id: "{{ matching_reminders[0].id | int }}"
+                      action: "complete"
+                  - service: assist_satellite.announce
+                    target: !input assist_satellites
+                    data:
+                      message: "Reminder {{ matching_reminders[0].title }} marked as complete."
+            default:
+              - service: assist_satellite.announce
+                target: !input assist_satellites
+                data:
+                  message: >-
+                    {% if matching_reminders | count == 0 %}I couldn't find a reminder matching those title keywords. Please try again with more of the title.{% else %}I found multiple reminders matching those keywords: {{ matching_reminders | map(attribute='title') | join(', ') }}. Please say more of the title to choose one.{% endif %}
       - conditions:
           - condition: template
             value_template: "{{ (trigger.event.event_type if trigger.platform == 'event' and trigger.event else '') == 'assist_command' and 'postpone' in (voice_command_text | lower) }}"
         sequence:
-          - service: keepup_reminder.manage_reminder
+          - service: keepup_reminder.get_reminders
             data:
-              id: "{{ reminder_id | int }}"
-              action: "postpone"
-              postpone_hours: "{{ postpone_hours | int }}"
-          # Confirm postponement via assist
-          - service: assist_satellite.announce
-            target: !input assist_satellites
-            data:
-              message: "Reminder {{ reminder_id }} postponed for {{ postpone_hours }} hours."
+              limit: "1000"
+            response_variable: reminder_lookup
+          - variables:
+              matching_reminders: >-
+                {%- set words = (voice_command_text | lower | replace(',', ' ') | replace('.', ' ')).split() -%}
+                {%- set ns = namespace(after_reminder=false, tokens=[]) -%}
+                {%- for word in words -%}
+                  {%- if word == 'reminder' -%}{%- set ns.after_reminder = true -%}
+                  {%- elif ns.after_reminder and word in ['hour', 'hours', 'day', 'days'] -%}{%- set ns.after_reminder = false -%}
+                  {%- elif ns.after_reminder and word in ['for', 'in'] and loop.index0 + 2 < words | length and words[loop.index0 + 1].isdigit() and words[loop.index0 + 2] in ['hour', 'hours', 'day', 'days'] -%}{%- set ns.after_reminder = false -%}
+                  {%- elif ns.after_reminder and word.isdigit() and ns.tokens | length == 0 -%}{%- set ns.tokens = ns.tokens + [word] -%}
+                  {%- elif ns.after_reminder and word.isdigit() -%}
+                  {%- elif ns.after_reminder and word not in ['please', 'the', 'a', 'an'] -%}{%- set ns.tokens = ns.tokens + [word] -%}{%- endif -%}
+                {%- endfor -%}
+                {%- set matches = namespace(items=[]) -%}
+                {%- for item in reminder_lookup.get('reminders', []) if item.get('completed') != true -%}
+                  {%- set title = item.get('title', '') | lower -%}
+                  {%- if ns.tokens | length == 1 and ns.tokens[0].isdigit() -%}
+                    {%- if item.get('id') | string == ns.tokens[0] -%}{%- set matches.items = matches.items + [item] -%}{%- endif -%}
+                  {%- elif ns.tokens | length > 0 -%}
+                    {%- set check = namespace(ok=true) -%}
+                    {%- for token in ns.tokens -%}{%- if token not in title -%}{%- set check.ok = false -%}{%- endif -%}{%- endfor -%}
+                    {%- if check.ok -%}{%- set matches.items = matches.items + [item] -%}{%- endif -%}
+                  {%- endif -%}
+                {%- endfor -%}
+                {{- matches.items -}}
+          - choose:
+              - conditions:
+                  - condition: template
+                    value_template: "{{ matching_reminders | count == 1 }}"
+                sequence:
+                  - service: keepup_reminder.manage_reminder
+                    data:
+                      id: "{{ matching_reminders[0].id | int }}"
+                      action: "postpone"
+                      postpone_hours: "{{ postpone_hours | int }}"
+                  - service: assist_satellite.announce
+                    target: !input assist_satellites
+                    data:
+                      message: "Reminder {{ matching_reminders[0].title }} postponed for {{ postpone_hours }} hours."
+            default:
+              - service: assist_satellite.announce
+                target: !input assist_satellites
+                data:
+                  message: >-
+                    {% if matching_reminders | count == 0 %}I couldn't find a reminder matching those title keywords. Please try again with more of the title.{% else %}I found multiple reminders matching those keywords: {{ matching_reminders | map(attribute='title') | join(', ') }}. Please say more of the title to choose one.{% endif %}
 
       # Handle reminder completed event
       - conditions:
@@ -611,7 +686,7 @@ action:
                       
                       {{ message }}
                       
-                      {% if include_usage_tips %} Say "complete reminder {{ repeat.item.id }}" to mark as complete, or "postpone reminder {{ repeat.item.id }} X hours" to postpone.{% endif %}
+                      {% if include_usage_tips %} Say "complete reminder" or "postpone reminder" followed by distinctive title words. You can use the numeric reminder ID instead; add a duration in hours when postponing.{% endif %}
 
       # Handle user-selected triggers - send announcements for all matching reminders
       - conditions:
